@@ -6,7 +6,7 @@ export const PRIVACY_LINES: string[] = [
   "Son güncelleme: 25 Kasım 2026",
   "Bu gizlilik politikası, Sezar Sigorta markasıyla hizmet veren Ulvi Dağdeviren Sigorta Aracılık Hizmetleri Limited Şirketi’nin (“Sezar Sigorta”, “biz”) sezarsigorta.com internet sitesinde, Facebook ve Instagram reklam formlarında ve sizinle iletişimimizde topladığı bilgileri nasıl kullandığını, kimlerle paylaştığını ve nasıl koruduğunu açıklar. Kişisel verilerinizin işlenmesine ilişkin yasal bilgilendirme KVKK aydınlatma metnimizde (sezarsigorta.com/kvkk) yer alır; bu politika onu tamamlar.",
   "## Topladığımız bilgiler",
-  "- Formlarda verdiğiniz bilgiler: ad soyad, telefon, e-posta, doğum tarihi, il ve adres, sigortalanacak araç, konut veya işyerine ilişkin bilgiler ve formdaki cevaplarınız.",
+  "- Formlarda verdiğiniz bilgiler: ad soyad, T.C. kimlik veya vergi numarası, telefon, e-posta, doğum tarihi, il ve adres, sigortalanacak araç, konut veya işyerine ilişkin bilgiler ve formdaki cevaplarınız.",
   "- Facebook ve Instagram reklam formları: Bir reklam formumuzu doldurduğunuzda Meta, formda paylaştığınız bilgileri (genellikle ad soyad, telefon, e-posta ve sorulara verdiğiniz cevaplar) ve formun hangi reklam ve kampanya üzerinden doldurulduğunu bize iletir. Formdaki bazı alanları Meta profil bilgilerinizle önceden doldurabilir; göndermeden önce bunları değiştirebilirsiniz.",
   "- Telefon, WhatsApp, e-posta ve yüz yüze görüşmelerde paylaştığınız bilgiler ve görüşme notlarımız.",
   "- Siteyi kullanırken oluşan teknik bilgiler: IP adresi, tarayıcı ve cihaz türü, ziyaret edilen sayfalar. Ayrıntılar Çerez politikamızda (sezarsigorta.com/cerez-politikasi).",
