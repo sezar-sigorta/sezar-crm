@@ -7,6 +7,7 @@ import {
   ChevronDownIcon,
   CirclePlusIcon,
   EllipsisVerticalIcon,
+  FunnelIcon,
   LayoutDashboardIcon,
   LogOutIcon,
   PlugIcon,
@@ -48,6 +49,7 @@ const WORK = [
 ];
 const INSIGHT = [
   { href: "/raporlar", label: "Raporlar", icon: ChartColumnIcon },
+  { href: "/form-hunisi", label: "Form hunisi", icon: FunnelIcon },
   { href: "/entegrasyonlar", label: "Entegrasyonlar", icon: PlugIcon },
 ];
 
