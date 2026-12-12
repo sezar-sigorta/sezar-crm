@@ -20,6 +20,12 @@ const DETAIL_LABELS: Record<string, string> = {
   ad: "Reklam",
   form: "Form",
   page: "Sayfa",
+  // Website leads: where the visitor came from (site → szSrc)
+  utm_source: "Kaynak (utm)",
+  utm_medium: "Ortam (utm)",
+  click: "Tıklama",
+  referrer: "Geldiği site",
+  landing: "Giriş sayfası",
 };
 
 /** Radix Select can't hold "", so "Atanmamış" uses this value in the UI and "" towards the server. */

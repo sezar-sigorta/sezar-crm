@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { getDb, schema } from "@/db";
+import { sendCapiLead } from "@/lib/capi";
 import { ingestLead } from "@/lib/ingest";
 import { recordOnlinePolicy } from "@/lib/online-policy";
 import { safeEqual } from "@/lib/secrets";
@@ -23,6 +24,11 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ ok: false, error: "bad_json" }, { status: 400 });
   }
+
+  // IP and user agent are only needed for the Meta event below; they are not kept in the inbox copy.
+  const meta = { ip: payload.ip, ua: payload.ua };
+  delete payload.ip;
+  delete payload.ua;
 
   const db = await getDb();
   const [row] = await db.insert(schema.inbox).values({ channel: "website", payload }).returning({ id: schema.inbox.id });
@@ -51,6 +57,8 @@ export async function POST(req: Request) {
           : { status: "failed", error: failed && !failed.ok ? failed.error : "unknown" },
       )
       .where(eq(schema.inbox.id, row.id));
+    // Server-side copy of the pixel's Lead event (only with the visitor's ad-measurement consent; see lib/capi.ts).
+    if (ok.length) after(() => sendCapiLead({ ...payload, ...meta }));
     const result = ok.length ? { ...ok[0], requests: ok.length } : failed;
     return NextResponse.json(result, { status: ok.length ? 200 : 422 });
   } catch (e) {

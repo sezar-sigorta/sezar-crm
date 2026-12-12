@@ -9,13 +9,40 @@ import type { IncomingLead } from "./ingest";
 
 const QUIZ = labels as Record<string, { q: string; o: Record<string, string> }>;
 const QUIZ_WHEN = ["Hemen", "Öğleden sonra", "Akşam", "Yarın"];
-const SKIP = new Set(["type", "a", "c", "seg", "page", "lang", "ad", "tel", "kvkk", "promo", "k", "p", "w", "konu"]);
+// Technical fields the site sends (ad source, Meta browser ids, consent, ids): never shown as form answers.
+const SKIP = new Set(["type", "a", "c", "seg", "page", "lang", "ad", "tel", "kvkk", "promo", "k", "p", "w", "konu",
+  "src", "ck", "fbp", "fbc", "url", "ip", "ua", "event_id", "lk", "partial", "cevaplar"]);
 
 const FIELD_LABELS: Record<string, string> = { not: "Not", note: "Not", mesaj: "Mesaj", email: "E-posta", eposta: "E-posta", gun: "Gün", saat: "Saat", slot: "Saat aralığı" };
 
 type Payload = Record<string, unknown>;
 const str = (v: unknown) => (v == null ? "" : Array.isArray(v) ? v.map(String).join(", ") : String(v)).trim();
 const yes = (v: unknown) => v === true || v === "on" || v === "1" || v === "true" || v === "evet";
+
+/**
+ * Where the visitor came from (site → window.szSrc): utm_* parameters of the ad link, the referring site and
+ * the landing page. Mapped onto the same keys Meta Lead Ads use (campaign / adset / ad) so the reports group
+ * site leads by campaign too. Meta ad links should carry:
+ *   utm_source=meta&utm_medium=paid&utm_campaign={{campaign.name}}&utm_term={{adset.name}}&utm_content={{ad.name}}
+ */
+export function siteSourceDetail(d: Payload, page: string, form: string): Record<string, string> {
+  const src = (d.src && typeof d.src === "object" ? d.src : {}) as Payload;
+  const out: Record<string, string> = { page: page || "/", form };
+  const put = (k: string, v: unknown) => {
+    const x = str(v).slice(0, 150);
+    if (x) out[k] = x;
+  };
+  put("campaign", src.utm_campaign);
+  put("adset", src.utm_term);
+  put("ad", src.utm_content);
+  put("utm_source", src.utm_source);
+  put("utm_medium", src.utm_medium);
+  put("referrer", src.ref);
+  put("landing", src.land);
+  if (str(src.fbclid)) out.click = "Meta reklamı (fbclid)";
+  else if (str(src.gclid)) out.click = "Google reklamı (gclid)";
+  return out;
+}
 
 // Product quote form ("Ürün teklif formu", type 'urun'):
 //   { type: 'urun', form, pol, pk: [product ids], urun, mode, seg, c: { ad, tel, k, p },
@@ -44,6 +71,8 @@ export function websitePayloadToLeads(d: Payload): IncomingLead[] {
   for (const [k, v] of Object.entries(given)) if (str(v)) answers[k.slice(0, 100)] = str(v).slice(0, 500);
   if (str(d.adres)) answers["Adres"] = [str(d.adres), str(d.sehir)].filter(Boolean).join(", ").slice(0, 500);
   if (d.lang && d.lang !== "tr") answers["Dil"] = str(d.lang);
+  if (str(d.not)) answers["Not"] = str(d.not).slice(0, 500);
+  if (d.partial) answers["Durum"] = "Form yarıda bırakıldı: kişi telefonunu bıraktı, kalan soruları yanıtlamadı.";
 
   const birth = /^\d{4}-\d{2}-\d{2}$/.test(str(d.dogum)) ? str(d.dogum) : null;
   const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str(d.email)) ? str(d.email).slice(0, 200) : null;
@@ -57,8 +86,9 @@ export function websitePayloadToLeads(d: Payload): IncomingLead[] {
     birthDate: birth,
     product,
     segment: business ? "kurumsal" : "bireysel",
+    companyName: business ? str(d.sirket).slice(0, 200) || null : null,
     source: "website" as const,
-    sourceDetail: { page: str(d.page) || "/", form: str(d.form) || "Ürün teklif formu" },
+    sourceDetail: siteSourceDetail(d, str(d.page), (str(d.form) || "Ürün teklif formu") + (d.partial ? " (yarım)" : "")),
     answers,
     kvkkConsent: yes(c.k),
     marketingConsent: yes(c.p),
@@ -67,7 +97,7 @@ export function websitePayloadToLeads(d: Payload): IncomingLead[] {
 
 export function websitePayloadToLead(d: Payload): IncomingLead {
   const c = (d.c && typeof d.c === "object" ? d.c : d) as Payload;
-  const quiz = (d.a && typeof d.a === "object" ? d.a : {}) as Payload;
+  const quiz = (d.a && typeof d.a === "object" ? d.a : quizCodesFromText(d.cevaplar)) as Payload;
   const isCall = d.type === "arama";
   const page = str(d.page);
 
@@ -77,6 +107,9 @@ export function websitePayloadToLead(d: Payload): IncomingLead {
     const vals = (Array.isArray(v) ? v : [v]).map((x) => def?.o[String(x)] ?? String(x));
     answers[def?.q ?? k] = vals.length ? vals.join(", ") : "—";
   }
+  // Since the site's build turns quiz codes into readable text, quiz answers arrive as { cevaplar: { question: answer } }.
+  if (d.cevaplar && typeof d.cevaplar === "object")
+    for (const [k, v] of Object.entries(d.cevaplar as Payload)) if (str(v)) answers[k.slice(0, 100)] = str(v).slice(0, 500);
   if (d.konu) answers["Konu"] = str(d.konu);
   for (const [k, v] of Object.entries(d)) if (!SKIP.has(k) && str(v)) answers[FIELD_LABELS[k] ?? k] = str(v).slice(0, 500);
   if (d.lang && d.lang !== "tr") answers["Dil"] = str(d.lang);
@@ -94,12 +127,27 @@ export function websitePayloadToLead(d: Payload): IncomingLead {
     product,
     segment,
     source: "website",
-    sourceDetail: { page: page || "/", form: isCall ? "Sizi arayalım" : "Teklif sihirbazı" },
+    sourceDetail: siteSourceDetail(d, page, isCall ? "Sizi arayalım" : "Teklif sihirbazı"),
     answers,
     kvkkConsent: yes(c.k ?? c.kvkk),
     marketingConsent: yes(c.p ?? c.promo),
     preferredCallTime,
   };
+}
+
+/** Readable quiz answers (Turkish) back to the quiz codes, so the product can still be guessed from them. */
+function quizCodesFromText(v: unknown): Payload {
+  const out: Payload = {};
+  if (!v || typeof v !== "object") return out;
+  const given = v as Payload;
+  for (const [code, def] of Object.entries(QUIZ)) {
+    const ans = given[def.q];
+    if (ans == null) continue;
+    const parts = str(ans).split(", ");
+    const codes = Object.entries(def.o).filter(([, label]) => parts.includes(label)).map(([c]) => c);
+    if (codes.length) out[code] = codes.length > 1 ? codes : codes[0];
+  }
+  return out;
 }
 
 function productFromSite(page: string, konu: string, quiz: Payload, segment: string): ProductCode {

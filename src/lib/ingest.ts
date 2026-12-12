@@ -34,6 +34,14 @@ export type IngestResult =
   | { ok: true; contactId: string; requestId: string; created: "request" | "merged" | "duplicate" }
   | { ok: false; error: "invalid_phone" | "invalid_name" };
 
+/** The site's "form left half-way" note goes away once the same person sends the full form. */
+const PARTIAL_NOTE = "Form yarıda bırakıldı";
+function mergeAnswers(old: Record<string, string> | null, add: Record<string, string> | undefined) {
+  const out = { ...(old ?? {}), ...(add ?? {}) };
+  if (add && !add.Durum && String(out.Durum ?? "").startsWith(PARTIAL_NOTE)) delete out.Durum;
+  return out;
+}
+
 /** Same person asking for the same product again within this window is merged into the open request. */
 const MERGE_WINDOW_DAYS = 7;
 
@@ -124,7 +132,7 @@ export async function ingestLead(lead: IncomingLead): Promise<IngestResult> {
     if (open && !lead.createdBy) {
       await tx
         .update(requests)
-        .set({ answers: { ...open.answers, ...(lead.answers ?? {}) }, updatedAt: now })
+        .set({ answers: mergeAnswers(open.answers, lead.answers), updatedAt: now })
         .where(eq(requests.id, open.id));
       await tx.insert(activities).values({
         contactId: contact.id,
