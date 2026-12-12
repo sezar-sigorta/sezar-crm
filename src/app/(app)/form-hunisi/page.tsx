@@ -8,8 +8,18 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { productLabel } from "@/lib/constants";
-import { type FunnelData, type FunnelRow, FUNNEL_PERIODS, contactCount, fetchFunnel } from "@/lib/funnel";
+import { productLabel, stage } from "@/lib/constants";
+import { fmtDateTime } from "@/lib/format";
+import {
+  type FunnelData,
+  type FunnelRow,
+  FUNNEL_PERIODS,
+  HOURLY_SINCE,
+  type PartialRequest,
+  contactCount,
+  fetchFunnel,
+  partialRequests,
+} from "@/lib/funnel";
 import { SITE_PRODUCTS } from "@/lib/website";
 
 export const dynamic = "force-dynamic";
@@ -24,17 +34,19 @@ const FORM_SUB: Record<string, string> = {
 export default async function FormHunisi({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const days = FUNNEL_PERIODS.find((d) => String(d) === sp.gun) ?? 30;
-  const res = await fetchFunnel(days);
+  const [res, partials] = await Promise.all([fetchFunnel(days), partialRequests(days)]);
 
   return (
     <>
-      <PageHeader title="Form hunisi" sub="Sitedeki formlar kaç kez açıldı, hangi adımda bırakıldı, kaçı gönderildi." />
+      <PageHeader title="Form hunisi" sub="Sitedeki formlar kaç kez açıldı, hangi adımda bırakıldı, kaçı gönderildi.">
+        {res.ok && res.data.now && <span className="text-xs text-muted-foreground">Son okuma: {fmtStamp(res.data.now)}</span>}
+      </PageHeader>
       <Tabs value={String(days)}>
         <TabsList aria-label="Dönem">
           {FUNNEL_PERIODS.map((d) => (
             <TabsTrigger key={d} value={String(d)} asChild>
               <Link href={`/form-hunisi?gun=${d}`} aria-current={d === days ? "page" : undefined}>
-                {d} gün
+                {d === 1 ? "Bugün" : `${d} gün`}
               </Link>
             </TabsTrigger>
           ))}
@@ -49,6 +61,7 @@ export default async function FormHunisi({ searchParams }: { searchParams: Promi
           <AlertDescription>{res.reason}</AlertDescription>
         </Alert>
       )}
+      <PartialList rows={partials} days={days} />
       <p className="text-xs text-muted-foreground">
         Sayımlar web sitesinde tutulur ve kimlik içermez; çerezleri reddeden ziyaretçiler de sayılır. Aynı kişi formu iki kez açarsa iki kez sayılır, bu yüzden
         buradaki “gönderildi” sayısı Lead Merkezi’ndeki talep sayısından biraz farklı olabilir.
@@ -67,15 +80,30 @@ function FunnelView({ data }: { data: FunnelData }) {
   return (
     <>
       <StatGrid>
-        <Stat label="Form açıldı" value={String(open)} foot={`Son ${data.days} gün`} sub="Tüm formlar" />
+        <Stat label="Form açıldı" value={String(open)} foot={data.days === 1 ? "Bugün" : `Son ${data.days} gün`} sub="Tüm formlar" />
         <Stat label="Telefon bırakıldı" value={String(contact)} foot={`Açılışların ${pct(contact, open)}`} sub="Aranabilir kişi" />
         <Stat label="Gönderildi" value={String(done)} foot={`Açılışların ${pct(done, open)}`} sub="Formu sonuna kadar dolduran" />
         <Stat label="Yarıda bırakılan" value={String(partial)} foot="Telefonu bırakıp formu bitirmeyen" sub="Lead Merkezi’ne “yarım” olarak düşer" />
       </StatGrid>
 
-      <SectionCard title="Günlük" sub={`${fmtDay(data.from)} – ${fmtDay(data.to)}`} bodyClassName="px-2 pt-4 sm:px-6">
-        {open ? <FunnelChart data={daily(data)} /> : <EmptyText text="Bu dönemde kayıt yok." />}
-      </SectionCard>
+      {data.days === 1 ? (
+        <SectionCard title="Saat saat" sub={`Bugün, ${fmtDay(data.to)}`} bodyClassName="px-2 pt-4 sm:px-6">
+          {open ? <FunnelChart data={hourly(data, true)} by="hour" day={data.to} /> : <EmptyText text="Bugün henüz kayıt yok." />}
+        </SectionCard>
+      ) : (
+        <div className="grid gap-4 @5xl/main:grid-cols-2">
+          <SectionCard title="Günlük" sub={`${fmtDay(data.from)} – ${fmtDay(data.to)}`} bodyClassName="px-2 pt-4 sm:px-6">
+            {open ? <FunnelChart data={daily(data)} /> : <EmptyText text="Bu dönemde kayıt yok." />}
+          </SectionCard>
+          <SectionCard
+            title="Günün saatlerine göre"
+            sub={`Dönemdeki tüm günler toplanır${data.from < HOURLY_SINCE ? ` · saatlik sayım ${fmtDay(HOURLY_SINCE)}’dan beri tutuluyor` : ""}`}
+            bodyClassName="px-2 pt-4 sm:px-6"
+          >
+            {data.hourly?.length ? <FunnelChart data={hourly(data, false)} by="hour" /> : <EmptyText text="Bu dönemde saatlik kayıt yok." />}
+          </SectionCard>
+        </div>
+      )}
 
       {FORM_ORDER.filter((f) => rows.some((r) => r.form === f)).map((f) => (
         <FormSection key={f} name={data.forms[f] ?? f} sub={FORM_SUB[f]} rows={rows.filter((r) => r.form === f).sort((a, b) => b.open - a.open)} />
@@ -178,7 +206,7 @@ function Rate({ a, b }: { a: number; b: number }) {
 }
 
 function policyName(r: FunnelRow) {
-  if (!r.policy) return r.form === "urun" ? "Sigorta seçilmeden açıldı" : "Tümü";
+  if (!r.policy) return r.form === "urun" ? "Genel form (sigorta formda seçildi)" : "Tümü";
   return SITE_PRODUCTS[r.policy] ? productLabel(SITE_PRODUCTS[r.policy]) : r.policy;
 }
 
@@ -199,12 +227,88 @@ function daily(data: FunnelData): FunnelPoint[] {
   return [...by.values()];
 }
 
+/** One point per hour: today's hours up to now, or all 24 hours summed over the period. */
+function hourly(data: FunnelData, todayOnly: boolean): FunnelPoint[] {
+  const nowHour = data.now ? Number(data.now.slice(11, 13)) : 23;
+  const last = todayOnly ? nowHour : 23;
+  const pts: FunnelPoint[] = Array.from({ length: last + 1 }, (_, h) => ({ date: String(h).padStart(2, "0"), open: 0, contact: 0, done: 0 }));
+  for (const x of data.hourly ?? []) {
+    if (todayOnly && x.day !== data.to) continue;
+    const p = pts[x.hour];
+    if (!p) continue;
+    p.open += x.open ?? 0;
+    p.done += x.done ?? 0;
+    p.contact += contactCount({ form: x.form, contact: x.contact ?? 0, done: x.done ?? 0 });
+  }
+  return pts;
+}
+
+function PartialList({ rows, days }: { rows: PartialRequest[]; days: number }) {
+  return (
+    <SectionCard
+      title="Yarıda bırakılan talepler"
+      sub={`Telefonunu bırakıp formu bitirmeyenler ve doldurdukları bilgiler (${days === 1 ? "bugün" : `son ${days} gün`}). Formu sonradan tamamlayanlar listeden çıkar.`}
+    >
+      {rows.length ? (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-32 pl-6">Tarih / saat</TableHead>
+              <TableHead>Kişi</TableHead>
+              <TableHead>Sigorta</TableHead>
+              <TableHead>Doldurulan bilgiler</TableHead>
+              <TableHead className="pr-6">Durum</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((r) => (
+              <TableRow key={r.id}>
+                <TableCell className="pl-6 align-top whitespace-nowrap tabular-nums text-muted-foreground">{fmtDateTime(r.createdAt)}</TableCell>
+                <TableCell className="align-top">
+                  <Link href={`/kisiler/${r.contactId}`} className="font-medium hover:underline">
+                    {r.name}
+                  </Link>
+                </TableCell>
+                <TableCell className="align-top">{productLabel(r.product)}</TableCell>
+                <TableCell className="align-top whitespace-normal">
+                  {r.filled.length ? (
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+                      {r.filled.map(([k, v]) => (
+                        <div key={k} className="contents">
+                          <dt className="text-muted-foreground">{k}</dt>
+                          <dd className="max-w-96 break-words">{v}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Yalnızca ad ve telefon</span>
+                  )}
+                </TableCell>
+                <TableCell className="pr-6 align-top">
+                  <span className={`inline-flex rounded-md border px-2 py-0.5 text-xs ${stage(r.stage).tone}`}>{stage(r.stage).label}</span>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      ) : (
+        <EmptyText text="Bu dönemde yarıda bırakılan talep yok." />
+      )}
+    </SectionCard>
+  );
+}
+
 function sum(rows: FunnelRow[], f: (r: FunnelRow) => number) {
   return rows.reduce((a, r) => a + f(r), 0);
 }
 
 function pct(a: number, b: number) {
   return b ? `%${Math.round((a / b) * 100)}` : "—";
+}
+
+function fmtStamp(s: string) {
+  const [ymd, hm] = s.split(" ");
+  return `${fmtDay(ymd)} ${hm ?? ""}`.trim();
 }
 
 function fmtDay(ymd: string) {

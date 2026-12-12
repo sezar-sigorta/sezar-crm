@@ -1,4 +1,7 @@
 import "server-only";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { getDb, schema } from "@/db";
+import { todayYmd } from "./format";
 
 // Form hunisi: anonymous counts of how far visitors get in the website's forms.
 // The counts live in WordPress (sezarsigorta.com, option sz_funnel); we read them from
@@ -8,11 +11,26 @@ import "server-only";
 export type FunnelStep = { step: number; label: string; n: number };
 export type FunnelRow = { form: string; policy: string; open: number; contact: number; done: number; steps: FunnelStep[] };
 export type FunnelDay = { day: string; form: string; open?: number; contact?: number; done?: number };
-export type FunnelData = { days: number; from: string; to: string; forms: Record<string, string>; rows: FunnelRow[]; daily: FunnelDay[] };
+export type FunnelHour = FunnelDay & { hour: number };
+export type FunnelData = {
+  days: number;
+  from: string;
+  to: string;
+  /** Site time when the counts were read, "YYYY-MM-DD HH:MM" (Istanbul). */
+  now?: string;
+  forms: Record<string, string>;
+  rows: FunnelRow[];
+  daily: FunnelDay[];
+  /** Counted since 12 Dec 2026; older days have no hourly rows. */
+  hourly?: FunnelHour[];
+};
 
 export type FunnelResult = { ok: true; data: FunnelData } | { ok: false; reason: string };
 
-export const FUNNEL_PERIODS = [7, 30, 90] as const;
+/** 1 = today only. */
+export const FUNNEL_PERIODS = [1, 7, 30, 90] as const;
+/** First day with hourly counts. */
+export const HOURLY_SINCE = "2026-12-12";
 
 export async function fetchFunnel(days: number): Promise<FunnelResult> {
   const secret = process.env.WEBSITE_INTAKE_SECRET;
@@ -43,3 +61,53 @@ export async function fetchFunnel(days: number): Promise<FunnelResult> {
 export function contactCount(r: Pick<FunnelRow, "form" | "contact" | "done">) {
   return r.form === "urun" ? Math.max(r.contact, r.done) : r.done;
 }
+
+/** Marker the website intake writes on a request when the visitor left the phone but not the rest of the form. */
+const PARTIAL_NOTE = "Form yarıda bırakıldı";
+
+export type PartialRequest = {
+  id: string;
+  contactId: string;
+  name: string;
+  product: string;
+  stage: string;
+  createdAt: Date;
+  /** What the visitor filled in, as label → value (form answers plus e-mail / birth date / city on the profile). */
+  filled: [string, string][];
+};
+
+/**
+ * Website requests that are still marked half-way (the note goes away when the same person later sends the full form),
+ * created since the start of the period (Istanbul days).
+ */
+export async function partialRequests(days: number, limit = 100): Promise<PartialRequest[]> {
+  const { requests, contacts } = schema;
+  const since = new Date(`${todayYmd(new Date(Date.now() - (days - 1) * 864e5))}T00:00:00+03:00`);
+  const db = await getDb();
+  const rows = await db
+    .select({
+      id: requests.id,
+      contactId: requests.contactId,
+      product: requests.product,
+      stage: requests.stage,
+      answers: requests.answers,
+      createdAt: requests.createdAt,
+      name: contacts.fullName,
+      email: contacts.email,
+      birthDate: contacts.birthDate,
+      city: contacts.city,
+    })
+    .from(requests)
+    .innerJoin(contacts, eq(contacts.id, requests.contactId))
+    .where(and(eq(requests.source, "website"), gte(requests.createdAt, since), sql`${requests.answers}->>'Durum' like ${PARTIAL_NOTE + "%"}`))
+    .orderBy(desc(requests.createdAt))
+    .limit(limit);
+  return rows.map((r) => {
+    const filled = Object.entries(r.answers ?? {}).filter(([k, v]) => k !== "Durum" && String(v).trim());
+    if (r.email) filled.push(["E-posta", r.email]);
+    if (r.birthDate) filled.push(["Doğum tarihi", r.birthDate.split("-").reverse().join(".")]);
+    if (r.city && !filled.some(([k]) => k === "Adres")) filled.push(["Şehir", r.city]);
+    return { id: r.id, contactId: r.contactId, name: r.name, product: r.product, stage: r.stage, createdAt: r.createdAt, filled };
+  });
+}
+
