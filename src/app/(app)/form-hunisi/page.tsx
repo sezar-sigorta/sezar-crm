@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertCircleIcon, ChevronRightIcon } from "lucide-react";
+import { AlertCircleIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
 import { PageHeader } from "@/components/chips";
 import { FunnelChart, type FunnelPoint } from "@/components/funnel-chart";
 import { EmptyText, SectionCard } from "@/components/section-card";
@@ -38,7 +38,7 @@ export default async function FormHunisi({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHeader title="Form hunisi" sub="Sitedeki formlar kaç kez açıldı, hangi adımda bırakıldı, kaçı gönderildi.">
+      <PageHeader title="Form Bitirmeyenler" sub="Sitedeki formlar kaç kez açıldı, hangi adımda bırakıldı, kaçı sonuna kadar dolduruldu.">
         {res.ok && res.data.now && <span className="text-xs text-muted-foreground">Son okuma: {fmtStamp(res.data.now)}</span>}
       </PageHeader>
       <Tabs value={String(days)}>
@@ -120,17 +120,26 @@ function FormSection({ name, sub, rows }: { name: string; sub?: string; rows: Fu
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="pl-6">{byPolicy ? "Sigorta" : "Form"}</TableHead>
+            <TableHead className="pl-6">{byPolicy ? "Sigorta / buton" : "Form"}</TableHead>
             <TableHead className="text-right">Açıldı</TableHead>
             {showContact && <TableHead className="text-right">Telefon bırakıldı</TableHead>}
             <TableHead className="text-right">Gönderildi</TableHead>
-            <TableHead className="w-56 pr-6">Açılış → gönderim</TableHead>
+            <TableHead className="w-56 pr-6" title="Formu açanların yüzde kaçı sonuna kadar doldurup gönderdi">Gönderme oranı</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.map((r) => (
             <TableRow key={r.policy || "-"}>
-              <TableCell className="pl-6 font-medium">{policyName(r)}</TableCell>
+              <TableCell className="pl-6 font-medium">
+                {siteUrl(r) ? (
+                  <a href={siteUrl(r)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">
+                    {policyName(r)}
+                    <ExternalLinkIcon className="size-3 text-muted-foreground" aria-label="Sitede aç" />
+                  </a>
+                ) : (
+                  policyName(r)
+                )}
+              </TableCell>
               <TableCell className="text-right tabular-nums">{r.open}</TableCell>
               {showContact && <TableCell className="text-right tabular-nums">{contactCount(r)}</TableCell>}
               <TableCell className="text-right tabular-nums">{r.done}</TableCell>
@@ -205,8 +214,45 @@ function Rate({ a, b }: { a: number; b: number }) {
   );
 }
 
+/** Forms opened without a chosen cover are named after the button that opened them (site sends g_… since 13 Dec 2026). */
+const BUTTONS: Record<string, string> = {
+  g_kendin: "“Kendin yap” kartı formu (ana sayfa)",
+  g_tektik: "“Tek tıkla: Teklif al” formu (ana sayfa altı)",
+  g_arayalim: "“Biz sizi arayalım” butonu formu",
+  g_test: "Test sonucu “Bu önerilerle teklif al” formu",
+  g_yeni: "Gönderdikten sonra “Yeni teklif” formu",
+  g_anasayfa: "Ana sayfadaki “Teklif al” formu",
+  g_blog: "Blog yazısındaki “Teklif al” formu",
+  g_sss: "SSS sayfasındaki “Teklif al” formu",
+  g_iletisim: "İletişim sayfasındaki “Teklif al” formu",
+  g_hakkimizda: "Hakkımızda sayfasındaki “Teklif al” formu",
+  g_hasaryardimi: "Hasar yardımı sayfasındaki “Teklif al” formu",
+  g_sigortalar: "Sigortalar sayfasındaki “Teklif al” formu",
+  g_diger: "Diğer “Teklif al” formu",
+};
+
+const SITE = "https://sezarsigorta.com";
+/** Site cover id → page slug under /sigortalar/. */
+const POLICY_SLUG: Record<string, string> = {
+  trafik: "zorunlu-trafik", kasko: "kasko", imm: "imm", dask: "dask-zorunlu-deprem", konut: "konut", tss: "tamamlayici-saglik",
+  ozs: "ozel-saglik", hayat: "hayat", ferdi: "ferdi-kaza", seyahat: "seyahat-saglik", evcil: "evcil-hayvan", isyeri: "isyeri",
+  tpl: "ucuncu-sahis-mali-sorumluluk", ims: "isveren-mali-sorumluluk", siber: "siber-risk", mesleki: "mesleki-sorumluluk",
+  gsaglik: "grup-saglik", dno: "yonetici-sorumluluk", filo: "filo", nakliyat: "nakliyat",
+};
+/** Pages for the g_… button codes; the home page holds the "Kendin yap", "Tek tıkla" and "Biz sizi arayalım" buttons. */
+const BUTTON_PATH: Record<string, string> = { g_blog: "/blog/", g_sss: "/sss/", g_iletisim: "/iletisim/", g_hakkimizda: "/hakkimizda/", g_hasaryardimi: "/hasar-yardimi/", g_sigortalar: "/sigortalar/" };
+
+/** Where on the website the form in this row is opened from (undefined when unknown). */
+function siteUrl(r: FunnelRow): string | undefined {
+  if (r.form !== "urun" || !r.policy) return undefined;
+  if (POLICY_SLUG[r.policy]) return `${SITE}/sigortalar/${POLICY_SLUG[r.policy]}-sigortasi/`;
+  if (!r.policy.startsWith("g_") || r.policy === "g_diger") return undefined;
+  return SITE + (BUTTON_PATH[r.policy] ?? "/");
+}
+
 function policyName(r: FunnelRow) {
-  if (!r.policy) return r.form === "urun" ? "Genel form (sigorta formda seçildi)" : "Tümü";
+  if (!r.policy) return r.form === "urun" ? "Önceki kayıtlar (buton bilgisi yok)" : "Tümü";
+  if (r.policy.startsWith("g_")) return BUTTONS[r.policy] ?? `${r.policy.slice(2)} sayfasındaki “Teklif al” formu`;
   return SITE_PRODUCTS[r.policy] ? productLabel(SITE_PRODUCTS[r.policy]) : r.policy;
 }
 

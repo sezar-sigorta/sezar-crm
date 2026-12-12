@@ -1,6 +1,7 @@
 import "server-only";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
+import { PARTIAL_NOTE } from "./constants";
 import { todayYmd } from "./format";
 
 // Form hunisi: anonymous counts of how far visitors get in the website's forms.
@@ -62,8 +63,6 @@ export function contactCount(r: Pick<FunnelRow, "form" | "contact" | "done">) {
   return r.form === "urun" ? Math.max(r.contact, r.done) : r.done;
 }
 
-/** Marker the website intake writes on a request when the visitor left the phone but not the rest of the form. */
-const PARTIAL_NOTE = "Form yarıda bırakıldı";
 
 export type PartialRequest = {
   id: string;

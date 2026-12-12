@@ -275,3 +275,9 @@ export const INSURERS = [
 
 /** Automatic renewal alarms: days before the renewal date. */
 export const RENEWAL_ALARM_DAYS = [30, 7];
+
+/** The website writes this into answers.Durum when the visitor left the phone but not the rest of the form. */
+export const PARTIAL_NOTE = "Form yarıda bırakıldı";
+export function isPartial(answers: Record<string, string> | null | undefined) {
+  return String(answers?.Durum ?? "").startsWith(PARTIAL_NOTE);
+}

@@ -1,6 +1,6 @@
 import { and, eq, gte, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
-import { OPEN_STAGES, type ProductCode, type SourceCode, productLabel, sourceLabel } from "./constants";
+import { OPEN_STAGES, PARTIAL_NOTE, type ProductCode, type SourceCode, productLabel, sourceLabel } from "./constants";
 import { normalizePhone } from "./phone";
 
 const { contacts, requests, activities } = schema;
@@ -35,7 +35,6 @@ export type IngestResult =
   | { ok: false; error: "invalid_phone" | "invalid_name" };
 
 /** The site's "form left half-way" note goes away once the same person sends the full form. */
-const PARTIAL_NOTE = "Form yarıda bırakıldı";
 function mergeAnswers(old: Record<string, string> | null, add: Record<string, string> | undefined) {
   const out = { ...(old ?? {}), ...(add ?? {}) };
   if (add && !add.Durum && String(out.Durum ?? "").startsWith(PARTIAL_NOTE)) delete out.Durum;

@@ -14,7 +14,7 @@ const TITLES: Record<string, string> = {
   leadler: "Leadler",
   musteriler: "Müşteriler",
   raporlar: "Raporlar",
-  "form-hunisi": "Form hunisi",
+  "form-hunisi": "Form Bitirmeyenler",
   entegrasyonlar: "Entegrasyonlar",
 };
 

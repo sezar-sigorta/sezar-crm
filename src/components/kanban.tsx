@@ -4,7 +4,7 @@ import { BellIcon, MegaphoneIcon, MessageCircleIcon, PhoneIcon } from "lucide-re
 import Link from "next/link";
 import { useOptimistic, useState, useTransition } from "react";
 import { moveStage, setCallStatus } from "@/app/(app)/actions";
-import { CALL_STATUSES, FIRST_RESPONSE_SLA_MIN, PIPELINE_OPTIONS, STAGES, formLabel, pipelineValue, productLabel, platformLabel, sourceLabel } from "@/lib/constants";
+import { CALL_STATUSES, FIRST_RESPONSE_SLA_MIN, PIPELINE_OPTIONS, STAGES, formLabel, isPartial, pipelineValue, productLabel, platformLabel, sourceLabel } from "@/lib/constants";
 import { ago, fmtDateTime, initials, minutesSince, nearAlarmLabel } from "@/lib/format";
 import { formatPhone, whatsappLink } from "@/lib/phone";
 import type { RequestRow } from "@/lib/queries";
@@ -21,6 +21,7 @@ type Team = { id: string; name: string }[];
 
 /** Short column titles and a colour dot per stage (the long labels live in STAGES for menus). */
 const COLUMN: Record<string, { title: string; dot: string }> = {
+  partial: { title: "Formu Bırakanlar", dot: "bg-amber-500" },
   new: { title: "Yeni", dot: "bg-orange-500" },
   followup: { title: "Arandı – takipte", dot: "bg-sky-500" },
   won: { title: "Kazanıldı", dot: "bg-emerald-500" },
@@ -96,16 +97,20 @@ export function Kanban({ rows, team }: { rows: RequestRow[]; team: Team }) {
         </Alert>
       )}
       <div className="-mx-4 overflow-x-auto px-4 pb-4 lg:-mx-6 lg:px-6">
-        <div className="grid min-w-[980px] grid-cols-[1fr_1.2fr_1fr_1fr] gap-3">
-          {STAGES.map((s) => {
-            const col = items.filter((r) => r.stage === s.code);
+        <div className="grid min-w-[1220px] grid-cols-[1fr_1fr_1.2fr_1fr_1fr] gap-3">
+          {[{ code: "partial", label: "Formu Bırakanlar" }, ...STAGES].map((s) => {
+            // Website leads that left the phone but not the rest of the form get their own column until someone acts on them.
+            const partial = s.code === "partial";
+            const col = items.filter((r) =>
+              partial ? r.stage === "new" && isPartial(r.answers) : r.stage === s.code && !(s.code === "new" && isPartial(r.answers)),
+            );
             const meta = COLUMN[s.code];
             return (
               <section
                 key={s.code}
                 role="region"
                 aria-label={s.label}
-                {...dropProps(s.code, (id) => move(id, s.code))}
+                {...(partial ? {} : dropProps(s.code, (id) => move(id, s.code)))}
                 onDragLeave={() => setOver((o) => (o === s.code ? null : o))}
                 className={cn(
                   "flex max-h-[calc(100dvh-180px)] min-h-[60vh] min-w-0 flex-col rounded-xl border bg-muted/70 transition-colors",
@@ -151,7 +156,11 @@ export function Kanban({ rows, team }: { rows: RequestRow[]; team: Team }) {
                       {col.map((r) => (
                         <LeadCard key={r.id} r={r} {...cardProps} />
                       ))}
-                      {col.length === 0 && <li className="px-2 py-8 text-center text-xs text-muted-foreground">Buraya sürükleyin</li>}
+                      {col.length === 0 && (
+                        <li className="px-2 py-8 text-center text-xs text-muted-foreground">
+                          {partial ? "Telefonunu bırakıp formu bitirmeyen yok. Arandıktan sonra kartı sağa sürükleyin." : "Buraya sürükleyin"}
+                        </li>
+                      )}
                     </ul>
                   )}
                 </div>
