@@ -19,16 +19,18 @@ import {
   contactCount,
   fetchFunnel,
   partialRequests,
+  PHONE_FIRST_FORMS,
 } from "@/lib/funnel";
 import { SITE_PRODUCTS } from "@/lib/website";
 
 export const dynamic = "force-dynamic";
 
-const FORM_ORDER = ["urun", "teklif", "arama"];
+const FORM_ORDER = ["urun", "saglik_lp", "teklif", "arama"];
 const FORM_SUB: Record<string, string> = {
   urun: "Sigorta sayfalarındaki ve ana sayfadaki “Teklif al” formu",
   teklif: "“Hangisine ihtiyacım var?” soruları",
   arama: "Üst menüdeki “Biz sizi arayalım” paneli",
+  saglik_lp: "Meta / TikTok reklamlarının açtığı sağlık sayfası (sezarsigorta.com/teklif/saglik/)",
 };
 
 export default async function FormHunisi({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -75,7 +77,7 @@ function FunnelView({ data }: { data: FunnelData }) {
   const open = sum(rows, (r) => r.open);
   const contact = sum(rows, contactCount);
   const done = sum(rows, (r) => r.done);
-  const partial = Math.max(0, sum(rows.filter((r) => r.form === "urun"), (r) => contactCount(r) - r.done));
+  const partial = Math.max(0, sum(rows.filter((r) => PHONE_FIRST_FORMS.includes(r.form)), (r) => contactCount(r) - r.done));
 
   return (
     <>
@@ -114,7 +116,7 @@ function FunnelView({ data }: { data: FunnelData }) {
 
 function FormSection({ name, sub, rows }: { name: string; sub?: string; rows: FunnelRow[] }) {
   const byPolicy = rows.length > 1 || rows[0]?.policy !== "";
-  const showContact = rows[0]?.form === "urun";
+  const showContact = PHONE_FIRST_FORMS.includes(rows[0]?.form ?? "");
   return (
     <SectionCard title={name} sub={sub}>
       <Table>
@@ -244,6 +246,7 @@ const BUTTON_PATH: Record<string, string> = { g_blog: "/blog/", g_sss: "/sss/", 
 
 /** Where on the website the form in this row is opened from (undefined when unknown). */
 function siteUrl(r: FunnelRow): string | undefined {
+  if (r.form === "saglik_lp") return `${SITE}/teklif/saglik/`;
   if (r.form !== "urun" || !r.policy) return undefined;
   if (POLICY_SLUG[r.policy]) return `${SITE}/sigortalar/${POLICY_SLUG[r.policy]}-sigortasi/`;
   if (!r.policy.startsWith("g_") || r.policy === "g_diger") return undefined;

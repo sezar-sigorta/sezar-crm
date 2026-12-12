@@ -58,9 +58,11 @@ export async function fetchFunnel(days: number): Promise<FunnelResult> {
   }
 }
 
-/** The product quote form counts "phone left" separately; the short forms only have "sent". */
+/** Forms that ask for the phone before the last step: they count "phone left" separately; the short forms only have "sent". */
+export const PHONE_FIRST_FORMS = ["urun", "saglik_lp"];
+
 export function contactCount(r: Pick<FunnelRow, "form" | "contact" | "done">) {
-  return r.form === "urun" ? Math.max(r.contact, r.done) : r.done;
+  return PHONE_FIRST_FORMS.includes(r.form) ? Math.max(r.contact, r.done) : r.done;
 }
 
 
