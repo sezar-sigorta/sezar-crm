@@ -3,7 +3,7 @@
 // Lines: "## x" heading, "- x" list item, anything else a paragraph.
 export const PRIVACY_TITLE = "Gizlilik politikası";
 export const PRIVACY_LINES: string[] = [
-  "Son güncelleme: 25 Kasım 2026",
+  "Son güncelleme: 15 Aralık 2026",
   "Bu gizlilik politikası, Sezar Sigorta markasıyla hizmet veren Ulvi Dağdeviren Sigorta Aracılık Hizmetleri Limited Şirketi’nin (“Sezar Sigorta”, “biz”) sezarsigorta.com internet sitesinde, Facebook ve Instagram reklam formlarında ve sizinle iletişimimizde topladığı bilgileri nasıl kullandığını, kimlerle paylaştığını ve nasıl koruduğunu açıklar. Kişisel verilerinizin işlenmesine ilişkin yasal bilgilendirme KVKK aydınlatma metnimizde (sezarsigorta.com/kvkk) yer alır; bu politika onu tamamlar.",
   "## Topladığımız bilgiler",
   "- Formlarda verdiğiniz bilgiler: ad soyad, T.C. kimlik veya vergi numarası, telefon, e-posta, doğum tarihi, il ve adres, sigortalanacak araç, konut veya işyerine ilişkin bilgiler ve formdaki cevaplarınız.",
@@ -22,7 +22,7 @@ export const PRIVACY_LINES: string[] = [
   "## Bilgileri kimlerle paylaşıyoruz?",
   "- Teklif ve poliçe için sigorta şirketleriyle,",
   "- Kanunen yetkili kamu kurum ve kuruluşlarıyla,",
-  "- Hizmet aldığımız teknoloji sağlayıcılarıyla: WordPress.com / Automattic (site barındırma), Vercel ve Supabase (müşteri ilişkileri sistemimizin sunucusu ve Frankfurt’taki veritabanı), Meta Platforms (Facebook ve Instagram reklam formları), Anthropic (kimlik bilgisi içermeyen profil analizi), Google (sitedeki yazı tipleri).",
+  "- Hizmet aldığımız teknoloji sağlayıcılarıyla: WordPress.com / Automattic (site barındırma), Vercel ve Supabase (müşteri ilişkileri sistemimizin sunucusu ve Frankfurt’taki veritabanı), Meta Platforms (Facebook ve Instagram reklam formları; reklam formuyla gelen taleplerde Meta’nın forma atadığı potansiyel müşteri kodu ve talebin ulaştığı aşama (ulaşıldı, teklif verildi, satış), reklamların ölçülmesi ve iyileştirilmesi için Meta Dönüşüm API’si ile; bu aktarımda adınız, telefonunuz ve e-posta adresiniz gönderilmez), Anthropic (kimlik bilgisi içermeyen profil analizi), Google (sitedeki yazı tipleri).",
   "Bu sağlayıcılar bilgileri yalnızca bize hizmet vermek için ve aramızdaki sözleşmeler çerçevesinde işler. Yurt dışına aktarıma ilişkin ayrıntılar KVKK aydınlatma metnimizde yer alır.",
   "## Güvenlik",
   "Bilgilerinizi korumak için sitede ve sistemlerimizde şifreli bağlantı (HTTPS), yalnızca yetkili çalışanların erişebildiği şifre korumalı sistemler, şifreli olarak saklanan dosyalar ve erişim kontrolleri kullanıyoruz. İnternet üzerinden yapılan hiçbir aktarım tamamen risksiz değildir; bir veri ihlali olması hâlinde mevzuatın öngördüğü bildirimleri yaparız.",
