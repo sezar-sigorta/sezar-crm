@@ -75,7 +75,7 @@ export const contacts = pgTable(
 
 /**
  * A request for one insurance product (talep). This is what moves through the
- * pipeline: Yeni → Ulaşıldı → Bilgi bekleniyor → Teklif verildi → Kazanıldı / Kaybedildi.
+ * pipeline: Yeni Lead → Ulaşıldı → Teklif Verildi → Satış, or Red (lib/constants.ts STAGES).
  */
 export const requests = pgTable(
   "requests",
@@ -92,8 +92,12 @@ export const requests = pgTable(
     /** Answers from the form, as label → value. */
     answers: jsonb("answers").$type<Record<string, string>>().notNull().default({}),
     stage: text("stage").notNull().default("new"),
-    /** Only for stage "followup": soft_no (yumuşak red) | neutral (nötr) | awaiting (dönüş bekliyoruz). */
+    /** No longer used (the old "Arandı" sub-status); kept so old rows stay readable. */
     callStatus: text("call_status"),
+    /** Failed call attempts (açmadı / meşgul / yanlış numara) while the lead is new: the "Ulaşılamadı" badge. */
+    unreachableCount: integer("unreachable_count").notNull().default(0),
+    /** When the request first reached "Teklif Verildi". */
+    quotedAt: timestamp("quoted_at", { withTimezone: true }),
     lostReason: text("lost_reason"),
     quoteAmount: numeric("quote_amount", { precision: 12, scale: 2 }),
     assignedTo: uuid("assigned_to").references(() => users.id, { onDelete: "set null" }),
@@ -102,6 +106,8 @@ export const requests = pgTable(
     closedAt: timestamp("closed_at", { withTimezone: true }),
     /** Id from the source system (Meta leadgen id) so the same lead is never imported twice. */
     externalId: text("external_id"),
+    /** Every Meta lead id behind this request (a second form merged into it adds its own): Meta gets stage events for each. */
+    metaLeadIds: text("meta_lead_ids").array().notNull().default(sql`'{}'::text[]`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -212,6 +218,28 @@ export const inbox = pgTable("inbox", {
   requestId: uuid("request_id"),
   createdAt: createdAt(),
 });
+
+/**
+ * Outbox of lead-stage events for Meta's Conversions API (CRM integration / Conversion Leads).
+ * One row per Meta lead id and stage; sent right away and retried by the daily cron until Meta's 7-day limit.
+ */
+export const metaEvents = pgTable(
+  "meta_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requestId: uuid("request_id").references(() => requests.id, { onDelete: "set null" }),
+    leadId: text("lead_id").notNull(),
+    stage: text("stage").notNull(), // new | contacted | quoted | won
+    eventName: text("event_name").notNull(),
+    eventTime: timestamp("event_time", { withTimezone: true }).notNull(),
+    status: text("status").notNull().default("pending"), // pending | sent | failed | expired
+    attempts: integer("attempts").notNull().default(0),
+    error: text("error"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("meta_events_lead_stage_uq").on(t.leadId, t.stage), index("meta_events_status_idx").on(t.status)],
+);
 
 export type User = typeof users.$inferSelect;
 export type Contact = typeof contacts.$inferSelect;

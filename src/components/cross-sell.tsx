@@ -14,7 +14,7 @@ export type Suggestion = { product: string; reason: string; priority?: string };
 
 /**
  * Products the customer doesn't have (and has no open request for).
- * "Teklif talebi aç" creates a request in Talepler (Arandı – Dönüş bekliyoruz) so it gets followed up.
+ * "Teklif talebi aç" creates a request in Talepler (Ulaşıldı) so it gets followed up.
  */
 export function CrossSell({
   contactId,

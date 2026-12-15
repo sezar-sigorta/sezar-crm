@@ -32,7 +32,7 @@ const h = createColumnHelper<Feats, ReportRow>();
 const chartConfig = {
   total: { label: "Talep", color: "var(--chart-5)" },
   reached: { label: "Ulaşılan", color: "var(--chart-3)" },
-  won: { label: "Kazanılan", color: "var(--chart-1)" },
+  won: { label: "Satış", color: "var(--chart-1)" },
 } satisfies ChartConfig;
 
 function fmtMinutes(m: number) {
@@ -78,7 +78,7 @@ export function ReportsView({ rows, col, minSample }: { rows: ReportRow[]; col: 
     }),
     h.accessor("total", { header: ({ column }) => <SortHeader column={column} label="Talep" />, cell: ({ getValue }) => <span className="font-medium tabular-nums">{getValue()}</span> }),
     h.accessor("reached", { header: ({ column }) => <SortHeader column={column} label="Ulaşılan" />, cell: ({ getValue }) => <span className="tabular-nums">{getValue()}</span> }),
-    h.accessor("won", { header: ({ column }) => <SortHeader column={column} label="Kazanılan" />, cell: ({ getValue }) => <span className="tabular-nums">{getValue()}</span> }),
+    h.accessor("won", { header: ({ column }) => <SortHeader column={column} label="Satış" />, cell: ({ getValue }) => <span className="tabular-nums">{getValue()}</span> }),
     h.accessor((r) => (r.total ? r.won / r.total : 0), {
       id: "rate",
       header: ({ column }) => <SortHeader column={column} label="Dönüşüm" />,
@@ -146,7 +146,7 @@ export function ReportsView({ rows, col, minSample }: { rows: ReportRow[]; col: 
         data={rows}
         columns={columns}
         getRowId={(r) => r.id}
-        labels={{ products: "Ürün", total: "Talep", reached: "Ulaşılan", won: "Kazanılan", rate: "Dönüşüm", response: "Ort. ilk dönüş", waiting: "Bekleyen", lost: "Kayıp nedeni" }}
+        labels={{ products: "Ürün", total: "Talep", reached: "Ulaşılan", won: "Satış", rate: "Dönüşüm", response: "Ort. ilk dönüş", waiting: "Bekleyen", lost: "Red nedeni" }}
         initialSorting={[{ id: "total", desc: true }]}
         empty="Bu dönemde talep yok."
         minWidth={1040}

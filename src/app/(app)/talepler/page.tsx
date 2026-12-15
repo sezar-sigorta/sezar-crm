@@ -77,8 +77,8 @@ export default async function Talepler({ searchParams }: { searchParams: SP }) {
           alert={late > 0}
         />
         <StatCard label="Atanmamış açık lead" value={unassigned} foot={unassigned ? "Sorumlu bekliyor" : "Hepsinin sorumlusu var"} sub="Açık talepler içinde" />
-        <StatCard label="Kazanılan" value={won} foot="Poliçeye dönen talepler" sub="Son 30 gün" />
-        <StatCard label="Dönüşüm oranı" value={closed ? `%${Math.round((won / closed) * 100)}` : "—"} foot={`${won} / ${closed} kapanan talep`} sub="Kazanılan / kapanan" />
+        <StatCard label="Satış" value={won} foot="Poliçeye dönen talepler" sub="Son 30 gün" />
+        <StatCard label="Dönüşüm oranı" value={closed ? `%${Math.round((won / closed) * 100)}` : "—"} foot={`${won} / ${closed} kapanan talep`} sub="Satış / kapanan" />
       </StatGrid>
 
       <div className="flex flex-col gap-4">

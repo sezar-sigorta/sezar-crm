@@ -1,10 +1,10 @@
 "use client";
 
-import { BellIcon, MegaphoneIcon, MessageCircleIcon, PhoneIcon } from "lucide-react";
+import { BellIcon, MegaphoneIcon, MessageCircleIcon, PhoneIcon, PhoneMissedIcon } from "lucide-react";
 import Link from "next/link";
 import { useOptimistic, useState, useTransition } from "react";
-import { moveStage, setCallStatus } from "@/app/(app)/actions";
-import { CALL_STATUSES, FIRST_RESPONSE_SLA_MIN, PIPELINE_OPTIONS, STAGES, formLabel, isPartial, pipelineValue, productLabel, platformLabel, sourceLabel } from "@/lib/constants";
+import { markUnreachable, moveStage } from "@/app/(app)/actions";
+import { FIRST_RESPONSE_SLA_MIN, STAGES, formLabel, isPartial, productLabel, platformLabel, sourceLabel } from "@/lib/constants";
 import { ago, fmtDateTime, initials, minutesSince, nearAlarmLabel } from "@/lib/format";
 import { formatPhone, whatsappLink } from "@/lib/phone";
 import type { RequestRow } from "@/lib/queries";
@@ -15,56 +15,43 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useLeadHref } from "./lead-table";
+import { UnreachableBadge } from "./chips";
 import { LostDialog } from "./lost-dialog";
+import { QuoteDialog } from "./quote-dialog";
 
 type Team = { id: string; name: string }[];
 
 /** Short column titles and a colour dot per stage (the long labels live in STAGES for menus). */
 const COLUMN: Record<string, { title: string; dot: string }> = {
   partial: { title: "Formu Bırakanlar", dot: "bg-amber-500" },
-  new: { title: "Yeni", dot: "bg-orange-500" },
-  followup: { title: "Arandı – takipte", dot: "bg-sky-500" },
-  won: { title: "Kazanıldı", dot: "bg-emerald-500" },
-  lost: { title: "Kaybedildi", dot: "bg-stone-400" },
+  new: { title: "Yeni Lead", dot: "bg-orange-500" },
+  contacted: { title: "Ulaşıldı", dot: "bg-sky-500" },
+  quoted: { title: "Teklif Verildi", dot: "bg-violet-500" },
+  won: { title: "Satış", dot: "bg-emerald-500" },
+  lost: { title: "Red", dot: "bg-stone-400" },
 };
-const SUB_DOT: Record<string, string> = { awaiting: "bg-amber-400", neutral: "bg-stone-400", soft_no: "bg-rose-400" };
 
 export function Kanban({ rows, team }: { rows: RequestRow[]; team: Team }) {
-  const [items, setOptimistic] = useOptimistic(rows, (state, m: { id: string; stage: string; callStatus?: string }) =>
-    state.map((r) => (r.id === m.id ? { ...r, stage: m.stage, callStatus: m.callStatus ?? r.callStatus } : r)),
+  const [items, setOptimistic] = useOptimistic(rows, (state, m: { id: string; stage?: string; unreachable?: true }) =>
+    state.map((r) => (r.id === m.id ? { ...r, stage: m.stage ?? r.stage, unreachableCount: r.unreachableCount + (m.unreachable ? 1 : 0) } : r)),
   );
   const [, start] = useTransition();
   const [over, setOver] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [lost, setLost] = useState<string | null>(null);
+  const [quote, setQuote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  function move(id: string, to: string, reason?: string, status?: string) {
+  function move(id: string, to: string, reason?: string, amount?: string) {
     const r = items.find((x) => x.id === id);
-    if (!r) return;
-    if (to === "followup" && status) {
-      if (r.stage === "followup" && r.callStatus === status) return;
-      setError(null);
-      start(async () => {
-        setOptimistic({ id, stage: "followup", callStatus: status });
-        try {
-          await setCallStatus(id, status);
-        } catch {
-          setError("Durum değiştirilemedi, tekrar deneyin.");
-        }
-      });
-      return;
-    }
-    if (r.stage === to) return;
-    if (to === "lost" && !reason) {
-      setLost(id);
-      return;
-    }
+    if (!r || r.stage === to) return;
+    if (to === "lost" && !reason) return setLost(id);
+    if (to === "quoted" && amount === undefined) return setQuote(id);
     setError(null);
     start(async () => {
-      setOptimistic({ id, stage: to, callStatus: to === "followup" ? (r.callStatus ?? "neutral") : undefined });
+      setOptimistic({ id, stage: to });
       try {
-        const res = await moveStage(id, to, reason);
+        const res = await moveStage(id, to, reason, amount);
         if (res && "error" in res && res.error) setError(res.error);
       } catch {
         setError("Aşama değiştirilemedi, tekrar deneyin.");
@@ -87,7 +74,19 @@ export function Kanban({ rows, team }: { rows: RequestRow[]; team: Team }) {
     },
   });
 
-  const cardProps = { team, onMove: move, onDrag: setDragging };
+  function unreachable(id: string) {
+    setError(null);
+    start(async () => {
+      setOptimistic({ id, unreachable: true });
+      try {
+        await markUnreachable(id);
+      } catch {
+        setError("Kaydedilemedi, tekrar deneyin.");
+      }
+    });
+  }
+
+  const cardProps = { team, onMove: move, onUnreachable: unreachable, onDrag: setDragging };
 
   return (
     <>
@@ -97,7 +96,7 @@ export function Kanban({ rows, team }: { rows: RequestRow[]; team: Team }) {
         </Alert>
       )}
       <div className="-mx-4 overflow-x-auto px-4 pb-4 lg:-mx-6 lg:px-6">
-        <div className="grid min-w-[1220px] grid-cols-[1fr_1fr_1.2fr_1fr_1fr] gap-3">
+        <div className="grid min-w-[1440px] grid-cols-6 gap-3">
           {[{ code: "partial", label: "Formu Bırakanlar" }, ...STAGES].map((s) => {
             // Website leads that left the phone but not the rest of the form get their own column until someone acts on them.
             const partial = s.code === "partial";
@@ -125,50 +124,33 @@ export function Kanban({ rows, team }: { rows: RequestRow[]; team: Team }) {
                   </Badge>
                 </h2>
                 <div className="flex-1 overflow-y-auto px-2 pb-2">
-                  {s.code === "followup" ? (
-                    <div className="flex flex-col gap-3">
-                      {[...CALL_STATUSES].reverse().map((cs) => {
-                        const sub = col.filter((r) => (r.callStatus ?? "neutral") === cs.code);
-                        const key = `followup:${cs.code}`;
-                        return (
-                          <div
-                            key={cs.code}
-                            aria-label={cs.label}
-                            {...dropProps(key, (id) => move(id, "followup", undefined, cs.code), true)}
-                            className={cn("rounded-lg transition-colors", over === key && "bg-background/60 ring-2 ring-ring/50")}
-                          >
-                            <div className="flex items-center gap-1.5 px-1 py-1 text-xs font-medium text-muted-foreground">
-                              <span className={cn("size-1.5 rounded-full", SUB_DOT[cs.code])} aria-hidden="true" />
-                              {cs.label}
-                              <span className="tabular-nums">· {sub.length}</span>
-                            </div>
-                            <ul className="flex min-h-8 flex-col gap-2 pt-1">
-                              {sub.map((r) => (
-                                <LeadCard key={r.id} r={r} {...cardProps} />
-                              ))}
-                            </ul>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <ul className="flex flex-col gap-2">
-                      {col.map((r) => (
-                        <LeadCard key={r.id} r={r} {...cardProps} />
-                      ))}
-                      {col.length === 0 && (
-                        <li className="px-2 py-8 text-center text-xs text-muted-foreground">
-                          {partial ? "Telefonunu bırakıp formu bitirmeyen yok. Arandıktan sonra kartı sağa sürükleyin." : "Buraya sürükleyin"}
-                        </li>
-                      )}
-                    </ul>
-                  )}
+                  <ul className="flex flex-col gap-2">
+                    {col.map((r) => (
+                      <LeadCard key={r.id} r={r} {...cardProps} />
+                    ))}
+                    {col.length === 0 && (
+                      <li className="px-2 py-8 text-center text-xs text-muted-foreground">
+                        {partial ? "Telefonunu bırakıp formu bitirmeyen yok. Ulaştıktan sonra kartı sağa sürükleyin." : "Buraya sürükleyin"}
+                      </li>
+                    )}
+                  </ul>
                 </div>
               </section>
             );
           })}
         </div>
       </div>
+      {quote && (
+        <QuoteDialog
+          initial={items.find((x) => x.id === quote)?.quoteAmount}
+          onCancel={() => setQuote(null)}
+          onConfirm={(amount) => {
+            const id = quote;
+            setQuote(null);
+            move(id, "quoted", undefined, amount);
+          }}
+        />
+      )}
       {lost && (
         <LostDialog
           onCancel={() => setLost(null)}
@@ -189,11 +171,13 @@ function LeadCard({
   r,
   team,
   onMove,
+  onUnreachable,
   onDrag,
 }: {
   r: RequestRow;
   team: Team;
-  onMove: (id: string, to: string, reason?: string, status?: string) => void;
+  onMove: (id: string, to: string) => void;
+  onUnreachable: (id: string) => void;
   onDrag: (on: boolean) => void;
 }) {
   const leadHref = useLeadHref();
@@ -274,6 +258,12 @@ function LeadCard({
               Gecikti
             </Badge>
           )}
+          {r.stage === "new" && <UnreachableBadge count={r.unreachableCount} />}
+          {r.stage === "quoted" && r.quoteAmount && (
+            <span className="text-muted-foreground tabular-nums" title="Teklif tutarı">
+              {Number(r.quoteAmount).toLocaleString("tr-TR")} ₺
+            </span>
+          )}
           {alarm && alarmText && (
             <Badge
               variant="outline"
@@ -286,6 +276,17 @@ function LeadCard({
           )}
           {/* Quick actions: on hover (always visible on touch screens). Above the card-wide link. */}
           <span className="relative z-10 ml-auto flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+            {r.stage === "new" && (
+              <button
+                type="button"
+                onClick={() => onUnreachable(r.id)}
+                title="Aradım, açmadı (Ulaşılamadı)"
+                aria-label={`${r.fullName}: aradım, açmadı`}
+                className="grid size-6 place-items-center rounded-md text-rose-600 hover:bg-muted"
+              >
+                <PhoneMissedIcon className="size-3.5" aria-hidden="true" />
+              </button>
+            )}
             <a href={`tel:+90${r.phone}`} title={`Ara: ${formatPhone(r.phone)}`} aria-label={`${r.fullName} kişisini ara`} className="grid size-6 place-items-center rounded-md text-foreground hover:bg-muted">
               <PhoneIcon className="size-3.5" aria-hidden="true" />
             </a>
@@ -296,13 +297,7 @@ function LeadCard({
         </div>
 
         {/* Keyboard / touch alternative to drag-and-drop */}
-        <Select
-          value={pipelineValue(r.stage, r.callStatus)}
-          onValueChange={(v) => {
-            const [stage, status] = v.split(":");
-            onMove(r.id, stage, undefined, status);
-          }}
-        >
+        <Select value={r.stage} onValueChange={(v) => onMove(r.id, v)}>
           <SelectTrigger
             size="sm"
             aria-label="Aşama"
@@ -311,8 +306,8 @@ function LeadCard({
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper">
-            {PIPELINE_OPTIONS.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
+            {STAGES.map((o) => (
+              <SelectItem key={o.code} value={o.code}>
                 {o.label}
               </SelectItem>
             ))}

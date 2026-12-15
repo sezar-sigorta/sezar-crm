@@ -2,16 +2,18 @@
 
 import { useState, useTransition } from "react";
 import { ChevronRightIcon, UserRoundIcon } from "lucide-react";
-import { assignRequest, moveStage, setCallStatus, setRequestProduct, updateQuote } from "@/app/(app)/actions";
+import { assignRequest, moveStage, setRequestProduct, updateQuote } from "@/app/(app)/actions";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Request } from "@/db/schema";
-import { PIPELINE_OPTIONS, PRODUCTS, STAGES, pipelineValue, platformLabel, sourceLabel } from "@/lib/constants";
+import { PRODUCTS, STAGES, platformLabel, sourceLabel } from "@/lib/constants";
 import { fmtDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { UnreachableBadge } from "./chips";
 import { LostDialog } from "./lost-dialog";
+import { QuoteDialog } from "./quote-dialog";
 
 const DETAIL_LABELS: Record<string, string> = {
   platform: "Platform",
@@ -34,6 +36,7 @@ const NOBODY = "none";
 export function RequestCard({ r, team, defaultOpen = false }: { r: Request; team: { id: string; name: string }[]; defaultOpen?: boolean }) {
   const [pending, start] = useTransition();
   const [lost, setLost] = useState(false);
+  const [quote, setQuote] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const closed = r.stage === "won" || r.stage === "lost";
   const answers = Object.entries(r.answers ?? {});
@@ -44,13 +47,12 @@ export function RequestCard({ r, team, defaultOpen = false }: { r: Request; team
     .map(([k, v]) => [DETAIL_LABELS[k], k === "platform" ? (platformLabel(v) ?? v) : v] as [string, string]);
   const [open, setOpen] = useState(defaultOpen);
 
-  function changeStage(value: string, reason?: string) {
-    const [to, status] = value.split(":");
+  function changeStage(to: string, reason?: string, amount?: string) {
     if (to === "lost" && !reason) return setLost(true);
+    if (to === "quoted" && amount === undefined) return setQuote(true);
     setErr(null);
     start(async () => {
-      if (to === "followup" && status) return void (await setCallStatus(r.id, status));
-      const res = await moveStage(r.id, to, reason);
+      const res = await moveStage(r.id, to, reason, amount);
       if (res && "error" in res && res.error) setErr(res.error);
     });
   }
@@ -124,18 +126,22 @@ export function RequestCard({ r, team, defaultOpen = false }: { r: Request; team
               onBlur={(e) => {
                 const v = e.target.value;
                 const before = r.quoteAmount ? Number(r.quoteAmount).toLocaleString("tr-TR") : "";
-                if (v !== before) start(() => updateQuote(r.id, v));
+                if (v !== before)
+                  start(async () => {
+                    await updateQuote(r.id, v);
+                  });
               }}
               className="h-7 pl-6 text-sm"
             />
           </div>
-          <Select value={pipelineValue(r.stage, r.callStatus)} disabled={pending} onValueChange={(v) => changeStage(v)}>
+          {r.stage === "new" && <UnreachableBadge count={r.unreachableCount} />}
+          <Select value={r.stage} disabled={pending} onValueChange={(v) => changeStage(v)}>
             <SelectTrigger size="sm" aria-label="Aşama" className={cn("h-7! rounded-full px-2.5 text-xs font-medium", STAGES.find((s) => s.code === r.stage)?.tone)}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent position="popper" align="end">
-              {PIPELINE_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
+              {STAGES.map((o) => (
+                <SelectItem key={o.code} value={o.code}>
                   {o.label}
                 </SelectItem>
               ))}
@@ -144,7 +150,7 @@ export function RequestCard({ r, team, defaultOpen = false }: { r: Request; team
         </div>
         {(closed || err) && (
           <p className={cn("w-full pl-10 text-xs", err ? "text-destructive" : "text-muted-foreground")}>
-            {err ?? `${r.stage === "won" ? "Kazanıldı" : `Kaybedildi: ${r.lostReason ?? "—"}`} · ${fmtDateTime(r.closedAt)}`}
+            {err ?? `${r.stage === "won" ? "Satış" : `Red: ${r.lostReason ?? "—"}`} · ${fmtDateTime(r.closedAt)}`}
           </p>
         )}
       </div>
@@ -154,6 +160,16 @@ export function RequestCard({ r, team, defaultOpen = false }: { r: Request; team
           <Facts title="Form cevapları" rows={answers} empty="Cevap yok." />
           {detail.length > 0 && <Facts title="Kaynak" rows={detail} />}
         </div>
+      )}
+      {quote && (
+        <QuoteDialog
+          initial={r.quoteAmount}
+          onCancel={() => setQuote(false)}
+          onConfirm={(amount) => {
+            setQuote(false);
+            changeStage("quoted", undefined, amount);
+          }}
+        />
       )}
       {lost && (
         <LostDialog

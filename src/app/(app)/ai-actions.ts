@@ -6,7 +6,7 @@ import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { AiError, aiEnabled, analyzeProfile } from "@/lib/ai";
 import { requireUser } from "@/lib/auth";
-import { productLabel, sourceLabel, stage } from "@/lib/constants";
+import { OPEN_STAGES, productLabel, sourceLabel, stage } from "@/lib/constants";
 import { daysUntil, todayYmd } from "@/lib/format";
 
 const { contacts, requests, policies, activities } = schema;
@@ -85,7 +85,7 @@ export async function analyzeContact(contactId: string): Promise<{ ok: true } | 
   try {
     const analysis = await analyzeProfile(profile);
     // Never suggest what they already have or already asked for.
-    const owned = new Set([...pols.filter((p) => p.status === "active").map((p) => p.product), ...reqs.filter((r) => ["new", "followup"].includes(r.stage)).map((r) => r.product)]);
+    const owned = new Set([...pols.filter((p) => p.status === "active").map((p) => p.product), ...reqs.filter((r) => OPEN_STAGES.includes(r.stage as never)).map((r) => r.product)]);
     analysis.cross_sell = analysis.cross_sell.filter((s) => !owned.has(s.product) && s.product !== "genel");
     await db.update(contacts).set({ aiAnalysis: analysis, aiAnalyzedAt: new Date() }).where(eq(contacts.id, id));
     revalidatePath(`/kisiler/${id}`);

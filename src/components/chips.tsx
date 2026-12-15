@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { callStatus, productLabel, platformLabel, sourceLabel, stage } from "@/lib/constants";
+import { productLabel, platformLabel, sourceLabel, stage } from "@/lib/constants";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -12,10 +12,19 @@ export function Chip({ tone, className, children }: { tone?: string; className?:
   );
 }
 
-export function StageChip({ code, status }: { code: string; status?: string | null }) {
+export function StageChip({ code }: { code: string }) {
   const s = stage(code);
-  const cs = code === "followup" ? callStatus(status) : null;
-  return <Chip tone={cs ? cs.tone : s.tone}>{cs ? `Arandı – ${cs.label}` : s.label}</Chip>;
+  return <Chip tone={s.tone}>{s.label}</Chip>;
+}
+
+/** Failed call attempts on a lead that is still new. */
+export function UnreachableBadge({ count, className }: { count: number; className?: string }) {
+  if (!count) return null;
+  return (
+    <Badge variant="outline" title={`${count} kez arandı, ulaşılamadı`} className={cn("h-5 border-rose-200 bg-rose-50 px-1.5 text-rose-700", className)}>
+      Ulaşılamadı{count > 1 ? ` ×${count}` : ""}
+    </Badge>
+  );
 }
 
 export function ProductChip({ code }: { code: string }) {

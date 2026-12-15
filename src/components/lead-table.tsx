@@ -4,18 +4,19 @@ import { BellIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
-import { assignRequest, moveStage, setCallStatus } from "@/app/(app)/actions";
+import { assignRequest, moveStage } from "@/app/(app)/actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { FIRST_RESPONSE_SLA_MIN, PIPELINE_OPTIONS, STAGES, callStatus, formLabel, pipelineValue, productLabel } from "@/lib/constants";
+import { FIRST_RESPONSE_SLA_MIN, STAGES, formLabel, productLabel } from "@/lib/constants";
 import { ago, fmtDateTime, initials, minutesSince } from "@/lib/format";
 import { formatPhone } from "@/lib/phone";
 import type { RequestRow } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-import { SourceChip } from "./chips";
+import { SourceChip, UnreachableBadge } from "./chips";
 import { LostDialog } from "./lost-dialog";
+import { QuoteDialog } from "./quote-dialog";
 
 type Team = { id: string; name: string }[];
 
@@ -35,25 +36,23 @@ export function useLeadHref() {
 /** "Tablo görünümü" of the Lead Merkezi: one row per request, stage and owner editable in place. */
 export function LeadTable({ rows, team, selected }: { rows: RequestRow[]; team: Team; selected?: string }) {
   const href = useLeadHref();
-  const [items, setOptimistic] = useOptimistic(rows, (state, m: { id: string; stage?: string; callStatus?: string | null; assignedTo?: string | null }) =>
+  const [items, setOptimistic] = useOptimistic(rows, (state, m: { id: string; stage?: string; assignedTo?: string | null }) =>
     state.map((r) => (r.id === m.id ? { ...r, ...m, stage: m.stage ?? r.stage } : r)),
   );
   const [, start] = useTransition();
   const [lost, setLost] = useState<string | null>(null);
+  const [quote, setQuote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  function changeStage(id: string, value: string, reason?: string) {
-    const [to, status] = value.split(":");
+  function changeStage(id: string, to: string, reason?: string, amount?: string) {
     if (to === "lost" && !reason) return setLost(id);
+    if (to === "quoted" && amount === undefined) return setQuote(id);
     setError(null);
     start(async () => {
-      setOptimistic({ id, stage: to, callStatus: to === "followup" ? (status ?? "neutral") : null });
+      setOptimistic({ id, stage: to });
       try {
-        if (to === "followup" && status) await setCallStatus(id, status);
-        else {
-          const res = await moveStage(id, to, reason);
-          if (res && "error" in res && res.error) setError(res.error);
-        }
+        const res = await moveStage(id, to, reason, amount);
+        if (res && "error" in res && res.error) setError(res.error);
       } catch {
         setError("Aşama değiştirilemedi, tekrar deneyin.");
       }
@@ -92,7 +91,7 @@ export function LeadTable({ rows, team, selected }: { rows: RequestRow[]; team: 
             {items.map((r) => {
               const late = r.stage === "new" && minutesSince(r.createdAt) > FIRST_RESPONSE_SLA_MIN;
               const due = r.nextAlarmAt && new Date(r.nextAlarmAt) < new Date();
-              const tone = r.stage === "followup" ? callStatus(r.callStatus)?.tone : STAGES.find((s) => s.code === r.stage)?.tone;
+              const tone = STAGES.find((s) => s.code === r.stage)?.tone;
               const d = r.sourceDetail ?? {};
               // Meta: the ad, with its campaign underneath. Website: the form.
               const origin = r.source === "meta" ? (d.ad ?? d.adset ?? d.campaign) : (formLabel(d.form) ?? d.campaign);
@@ -114,18 +113,21 @@ export function LeadTable({ rows, team, selected }: { rows: RequestRow[]; team: 
                     </Link>
                   </TableCell>
                   <TableCell className="px-3 py-2.5">
-                    <Select value={pipelineValue(r.stage, r.callStatus)} onValueChange={(v) => changeStage(r.id, v)}>
-                      <SelectTrigger size="sm" aria-label="Aşama" className={cn("h-6! rounded-full px-2.5 text-xs font-medium", tone)}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent position="popper">
-                        {PIPELINE_OPTIONS.map((o) => (
-                          <SelectItem key={o.value} value={o.value}>
-                            {o.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <div className="flex items-center gap-1.5">
+                      <Select value={r.stage} onValueChange={(v) => changeStage(r.id, v)}>
+                        <SelectTrigger size="sm" aria-label="Aşama" className={cn("h-6! rounded-full px-2.5 text-xs font-medium", tone)}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent position="popper">
+                          {STAGES.map((o) => (
+                            <SelectItem key={o.code} value={o.code}>
+                              {o.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {r.stage === "new" && <UnreachableBadge count={r.unreachableCount} />}
+                    </div>
                   </TableCell>
                   <TableCell className="px-3 py-2.5">
                     <SourceChip code={r.source} detail={r.sourceDetail} />
@@ -173,6 +175,17 @@ export function LeadTable({ rows, team, selected }: { rows: RequestRow[]; team: 
           </TableBody>
         </Table>
       </div>
+      {quote && (
+        <QuoteDialog
+          initial={items.find((x) => x.id === quote)?.quoteAmount}
+          onCancel={() => setQuote(null)}
+          onConfirm={(amount) => {
+            const id = quote;
+            setQuote(null);
+            changeStage(id, "quoted", undefined, amount);
+          }}
+        />
+      )}
       {lost && (
         <LostDialog
           onCancel={() => setLost(null)}

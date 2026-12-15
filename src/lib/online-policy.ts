@@ -6,6 +6,7 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { OPEN_STAGES, productLabel, stage as stageOf } from "./constants";
+import { queueMetaStageEvents } from "./meta-crm";
 import { ingestLead } from "./ingest";
 import { normalizePhone } from "./phone";
 import { insertPolicy, makeCustomer } from "./policies";
@@ -95,11 +96,12 @@ export async function recordOnlinePolicy(d: Payload): Promise<OnlinePolicyResult
         .update(requests)
         .set({ stage: "won", stageChangedAt: now, closedAt: now, updatedAt: now, answers: { ...r.answers, ...answers } })
         .where(eq(requests.id, r.id));
+      await queueMetaStageEvents(tx, r, "won", now);
       await tx.insert(activities).values({
         contactId,
         requestId: r.id,
         type: "stage",
-        body: `${productLabel(product)}: ${stageOf(r.stage).label} → Kazanıldı (online poliçe${insurer ? `, ${insurer}` : ""} no ${policyNo})`,
+        body: `${productLabel(product)}: ${stageOf(r.stage).label} → ${stageOf("won").label} (online poliçe${insurer ? `, ${insurer}` : ""} no ${policyNo})`,
         meta: { from: r.stage, to: "won", online: true },
         createdAt: now,
       });

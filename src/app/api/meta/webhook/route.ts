@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getDb, schema } from "@/db";
 import { ingestLead } from "@/lib/ingest";
 import { fetchMetaLead, metaLeadToIncoming } from "@/lib/meta";
+import { flushMetaEventsSoon } from "@/lib/meta-crm";
 import { safeEqual, validMetaSignature } from "@/lib/secrets";
 
 // Meta webhook for Lead Ads ("leadgen" field of the Page object).
@@ -69,6 +70,7 @@ export async function POST(req: Request) {
         .where(eq(schema.inbox.id, row.id));
     }
   }
+  flushMetaEventsSoon(); // "Yeni lead" events of the leads above (lib/meta-crm.ts)
   // Always 200 once the signature is valid: failures are kept in the inbox and can be retried
   // from the Entegrasyonlar page, instead of Meta retrying for hours.
   return NextResponse.json({ ok: true });

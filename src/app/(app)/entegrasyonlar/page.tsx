@@ -1,18 +1,21 @@
 import { headers } from "next/headers";
 import { PullMetaButton } from "@/components/pull-meta-button";
 import { RetryButton } from "@/components/retry-button";
+import { SendMetaEventsButton } from "@/components/send-meta-events-button";
 import { Chip, PageHeader } from "@/components/chips";
 import { EmptyText, SectionCard } from "@/components/section-card";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { fmtDateTime } from "@/lib/format";
+import { META_STAGE_EVENTS, metaCrmConfigured, metaEventStats } from "@/lib/meta-crm";
 import { recentInbox } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function Entegrasyonlar() {
-  const rows = await recentInbox();
+  const [rows, ev] = await Promise.all([recentInbox(), metaEventStats()]);
+  const crmOk = metaCrmConfigured();
   const h = await headers();
   const base = process.env.PUBLIC_URL || `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
   const checks = [
@@ -53,6 +56,28 @@ export default async function Entegrasyonlar() {
               <Row k="Alan" v="Page → leadgen" />
             </dl>
             {checks[1].ok && <PullMetaButton />}
+          </CardContent>
+        </Card>
+        <Card className="md:col-span-2">
+          <CardHeader>
+            <Head name="Meta satış bildirimi (Conversions API – CRM)" ok={crmOk} need="META_CRM_DATASET_ID, META_CRM_TOKEN, CRON_SECRET" />
+            <CardDescription>
+              Meta lead formlarından gelen lead&apos;lerin aşamaları Meta&apos;ya bildirilir; Meta reklamları satışa dönen kişilere benzeyenlere göstermeyi öğrenir.
+              Sadece lead ID ve aşama gider. Red bildirilmez.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <dl className="space-y-1">
+              <Row k="Olaylar" v={Object.values(META_STAGE_EVENTS).join(" → ")} />
+              <Row k="Kaynak adı" v="lead_event_source: Sezar CRM · event_source: crm" />
+              <Row k="Durum" v={`${ev.sent} gönderildi · ${ev.pending} bekliyor · ${ev.failed} hata · ${ev.expired} süresi doldu (7 gün)`} />
+              <Row k="Son gönderim" v={ev.lastSentAt ? fmtDateTime(ev.lastSentAt) : "—"} />
+              {ev.lastError && <Row k="Son hata" v={ev.lastError} />}
+            </dl>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Aşama değişince hemen gönderilir; gönderilemeyenler her sabah 10:00&apos;da yeniden denenir.
+            </p>
+            {crmOk && <SendMetaEventsButton />}
           </CardContent>
         </Card>
       </div>

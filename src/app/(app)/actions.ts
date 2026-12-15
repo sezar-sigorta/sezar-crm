@@ -7,16 +7,15 @@ import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import {
-  CALL_STATUSES,
   CUSTOMER_WHATSAPP_TEMPLATES,
   NOTE_STATUSES,
   NOTE_TOPICS,
-  type CallStatus,
   LOST_REASONS,
   OPEN_STAGES,
   PRODUCTS,
   SOURCES,
   STAGES,
+  UNREACHED_OUTCOMES,
   WHATSAPP_TEMPLATES,
   productLabel,
   stage as stageOf,
@@ -24,6 +23,7 @@ import {
 import { addYearsYmd, fmtYmd, fromLocalInput } from "@/lib/format";
 import { ingestLead } from "@/lib/ingest";
 import { fetchMetaLead, listRecentMetaLeads, metaLeadToIncoming } from "@/lib/meta";
+import { flushMetaEvents, flushMetaEventsSoon, queueMetaStageEvents } from "@/lib/meta-crm";
 import { normalizePhone } from "@/lib/phone";
 import { insertPolicy, makeCustomer, syncRenewalAlarms } from "@/lib/policies";
 import { websitePayloadToLeads } from "@/lib/website";
@@ -54,13 +54,19 @@ async function loadContact(id: string) {
 
 /* ------------------------------------------------------------------ pipeline */
 
-/** Moves a request to another pipeline stage (kanban drag, stage menu). */
-export async function moveStage(requestId: string, to: string, lostReason?: string, status?: CallStatus) {
+/**
+ * Moves a request to another pipeline stage (kanban drag, stage menu).
+ * "Teklif Verildi" needs a quote amount (given here or entered before); "Red" needs a reason.
+ * Meta leads also get their stage events queued for Meta (lib/meta-crm.ts).
+ */
+export async function moveStage(requestId: string, to: string, lostReason?: string, quoteAmount?: string) {
   const user = await requireUser();
   if (!STAGES.some((s) => s.code === to)) throw new Error("Geçersiz aşama");
-  if (to === "lost" && !LOST_REASONS.includes(lostReason ?? "")) return { error: "Kaybedilme nedeni seçin." };
+  if (to === "lost" && !LOST_REASONS.includes(lostReason ?? "")) return { error: "Red nedeni seçin." };
   const r = await loadRequest(requestId);
-  if (r.stage === to) return { ok: true };
+  const amount = quoteAmount !== undefined ? parseMoney(quoteAmount) : null;
+  if (to === "quoted" && !amount && !r.quoteAmount) return { error: "Teklif tutarını girin." };
+  if (r.stage === to && !amount) return { ok: true };
   const db = await getDb();
   const now = new Date();
   const closed = to === "won" || to === "lost";
@@ -69,52 +75,57 @@ export async function moveStage(requestId: string, to: string, lostReason?: stri
       .update(requests)
       .set({
         stage: to,
-        stageChangedAt: now,
+        stageChangedAt: r.stage === to ? r.stageChangedAt : now,
         updatedAt: now,
         lostReason: to === "lost" ? lostReason : null,
-        // Entering "Arandı" without a sub-status: Nötr until someone picks one.
-        callStatus: to === "followup" ? (status ?? r.callStatus ?? "neutral") : r.callStatus,
-        closedAt: closed ? now : null,
+        closedAt: closed ? (r.closedAt ?? now) : null,
         firstContactedAt: r.firstContactedAt ?? (to !== "new" ? now : null),
         assignedTo: r.assignedTo ?? user.uid,
+        ...(amount ? { quoteAmount: amount } : {}),
+        ...(to === "quoted" && !r.quotedAt ? { quotedAt: now } : {}),
       })
       .where(eq(requests.id, r.id));
+    if (r.stage === to) return;
     if (to === "won") await makeCustomer(tx, r.contactId, user.uid, now, `${productLabel(r.product)} talebi kazanıldı`);
+    await queueMetaStageEvents(tx, r, to, now);
     await tx.insert(activities).values({
       contactId: r.contactId,
       requestId: r.id,
       userId: user.uid,
       type: "stage",
-      body: `${productLabel(r.product)}: ${stageText(r.stage, r.callStatus)} → ${stageText(to, to === "followup" ? (status ?? r.callStatus ?? "neutral") : null)}${to === "lost" ? ` (${lostReason})` : ""}`,
+      body: `${productLabel(r.product)}: ${stageOf(r.stage).label} → ${stageOf(to).label}${to === "lost" ? ` (${lostReason})` : ""}${to === "quoted" && (amount ?? r.quoteAmount) ? ` (${Number(amount ?? r.quoteAmount).toLocaleString("tr-TR")} TL)` : ""}`,
       meta: { from: r.stage, to },
     });
   });
+  flushMetaEventsSoon();
   refresh(r.contactId);
   return { ok: true };
 }
 
-/** "Arandı – Nötr" rather than the column name for requests in the "Arandı" column. */
-function stageText(stage: string, status: string | null | undefined) {
-  const cs = stage === "followup" ? CALL_STATUSES.find((c) => c.code === status) : null;
-  return cs ? `Arandı – ${cs.label}` : stageOf(stage).label;
-}
-
-/** Yumuşak red / Nötr / Dönüş bekliyoruz for a request in the "Arandı" column. */
-export async function setCallStatus(requestId: string, status: string) {
+/** "Açmadı" on a new lead's card: logs a failed call and adds to its "Ulaşılamadı" badge. */
+export async function markUnreachable(requestId: string) {
   const user = await requireUser();
-  const cs = CALL_STATUSES.find((c) => c.code === status);
-  if (!cs) throw new Error("Geçersiz durum");
   const r = await loadRequest(requestId);
-  if (r.callStatus === cs.code && r.stage === "followup") return;
-  if (r.stage !== "followup") return moveStage(r.id, "followup", undefined, cs.code);
   const db = await getDb();
-  await db.update(requests).set({ callStatus: cs.code, updatedAt: new Date() }).where(eq(requests.id, r.id));
-  await db.insert(activities).values({
-    contactId: r.contactId,
-    requestId: r.id,
-    userId: user.uid,
-    type: "stage",
-    body: `${productLabel(r.product)}: ${cs.label}`,
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    await tx
+      .update(requests)
+      .set({
+        unreachableCount: sql`${requests.unreachableCount} + 1`,
+        firstContactedAt: r.firstContactedAt ?? now,
+        assignedTo: r.assignedTo ?? user.uid,
+        updatedAt: now,
+      })
+      .where(eq(requests.id, r.id));
+    await tx.insert(activities).values({
+      contactId: r.contactId,
+      requestId: r.id,
+      userId: user.uid,
+      type: "call",
+      body: NOTE_STATUSES.find((s) => s.code === "no_answer")?.short ?? "Görüşülemedi",
+      meta: { product: r.product, links: [{ t: "request", id: r.id }], outcome: "no_answer" },
+    });
   });
   refresh(r.contactId);
 }
@@ -165,16 +176,18 @@ export async function convertToCustomer(_: unknown, form: FormData) {
           .update(requests)
           .set({ stage: "won", stageChangedAt: now, closedAt: now, updatedAt: now, firstContactedAt: open.firstContactedAt ?? now })
           .where(eq(requests.id, open.id));
+        await queueMetaStageEvents(tx, open, "won", now);
         await tx.insert(activities).values({
           contactId: d.contactId,
           requestId: open.id,
           userId: user.uid,
           type: "stage",
-          body: `${productLabel(open.product)}: ${stageOf(open.stage).label} → Kazanıldı`,
+          body: `${productLabel(open.product)}: ${stageOf(open.stage).label} → ${stageOf("won").label}`,
         });
       }
     }
   });
+  flushMetaEventsSoon();
   refresh(d.contactId);
   // Redirect from the server: when converting from the Leadler list the row (and this dialog) disappears at once.
   redirect(`/kisiler/${d.contactId}`);
@@ -397,7 +410,7 @@ const logSchema = z.object({
 /**
  * Notes and call logs (one form): "İlgili poliçe" (a product), "Sebep" and "Durum".
  * The note is linked to this person's open request(s) / active policies of that product.
- * A "Görüşüldü" call moves the related "Yeni" requests (or all of them when no product is picked) to "Arandı".
+ * A "Görüşüldü" call moves the related "Yeni" requests (or all of them when no product is picked) to "Ulaşıldı"; a failed one adds to their "Ulaşılamadı" badge.
  */
 export async function logActivity(_: unknown, form: FormData) {
   const user = await requireUser();
@@ -450,13 +463,18 @@ export async function logActivity(_: unknown, form: FormData) {
       .update(requests)
       .set({ firstContactedAt: now, assignedTo: user.uid })
       .where(and(scope, isNull(requests.firstContactedAt)));
-    // … but only a real conversation moves "Yeni" → "Arandı".
+    // … but only a real conversation moves "Yeni Lead" → "Ulaşıldı". A failed one adds to the "Ulaşılamadı" badge.
     if (status === "reached") {
       const open = await db
         .select({ id: requests.id })
         .from(requests)
         .where(and(scope, eq(requests.stage, "new")));
-      for (const r of open) await moveStage(r.id, "followup");
+      for (const r of open) await moveStage(r.id, "contacted");
+    } else if (UNREACHED_OUTCOMES.includes(status)) {
+      await db
+        .update(requests)
+        .set({ unreachableCount: sql`${requests.unreachableCount} + 1` })
+        .where(and(scope, eq(requests.stage, "new")));
     }
   }
   await db.update(contacts).set({ updatedAt: now }).where(eq(contacts.id, contactId));
@@ -546,12 +564,16 @@ export async function setRequestProduct(requestId: string, product: string) {
   refresh(r.contactId);
 }
 
+/** Teklif tutarı. Entering one on a lead that is not quoted yet moves it to "Teklif Verildi". */
 export async function updateQuote(requestId: string, amount: string) {
   await requireUser();
   const r = await loadRequest(requestId);
+  const value = parseMoney(amount);
+  if (value && (r.stage === "new" || r.stage === "contacted")) return moveStage(r.id, "quoted", undefined, amount);
   const db = await getDb();
-  await db.update(requests).set({ quoteAmount: parseMoney(amount), updatedAt: new Date() }).where(eq(requests.id, r.id));
+  await db.update(requests).set({ quoteAmount: value, updatedAt: new Date() }).where(eq(requests.id, r.id));
   refresh(r.contactId);
+  return { ok: true };
 }
 
 /** Opens a new request for an existing person (cross-sell from the customer profile). */
@@ -571,8 +593,7 @@ export async function openRequest(contactId: string, product: string) {
       contactId: c.id,
       product,
       source: c.lifecycle === "customer" ? "existing_customer" : "other",
-      stage: "followup",
-      callStatus: "awaiting",
+      stage: "contacted",
       firstContactedAt: new Date(),
       assignedTo: user.uid,
     })
@@ -890,7 +911,16 @@ export async function retryInbox(id: string) {
   } catch (e) {
     await db.update(inbox).set({ status: "failed", error: String(e).slice(0, 500) }).where(eq(inbox.id, row.id));
   }
+  flushMetaEventsSoon();
   revalidatePath("/entegrasyonlar");
+}
+
+/** "Şimdi gönder" on the Entegrasyonlar page: sends the waiting Meta CRM events now instead of at the daily run. */
+export async function sendMetaEventsNow() {
+  await requireUser();
+  const res = await flushMetaEvents();
+  revalidatePath("/entegrasyonlar");
+  return res;
 }
 
 
@@ -956,6 +986,7 @@ export async function pullMetaLeads(): Promise<PullMetaResult> {
       await db.update(inbox).set({ status: "failed", error: String(e).slice(0, 500) }).where(eq(inbox.id, row.id));
     }
   }
+  flushMetaEventsSoon();
   revalidatePath("/entegrasyonlar");
   revalidatePath("/leadler");
   revalidatePath("/talepler");

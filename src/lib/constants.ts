@@ -66,43 +66,21 @@ export function guessProduct(...hints: (string | null | undefined)[]): ProductCo
 }
 
 export const STAGES = [
-  { code: "new", label: "Yeni", column: "Yeni", tone: "bg-orange-100 text-orange-800 border-orange-200" },
-  {
-    code: "followup",
-    label: "Arandı – Takipte",
-    column: "Arandı – Yumuşak red / Nötr / Dönüş bekliyoruz",
-    tone: "bg-sky-100 text-sky-800 border-sky-200",
-  },
-  { code: "won", label: "Arandı – Kazanıldı", column: "Arandı – Kazanıldı", tone: "bg-emerald-100 text-emerald-800 border-emerald-200" },
-  { code: "lost", label: "Arandı – Kaybedildi", column: "Arandı – Kaybedildi", tone: "bg-stone-200 text-stone-700 border-stone-300" },
+  { code: "new", label: "Yeni Lead", column: "Yeni Lead", tone: "bg-orange-100 text-orange-800 border-orange-200" },
+  { code: "contacted", label: "Ulaşıldı", column: "Ulaşıldı", tone: "bg-sky-100 text-sky-800 border-sky-200" },
+  { code: "quoted", label: "Teklif Verildi", column: "Teklif Verildi", tone: "bg-violet-100 text-violet-800 border-violet-200" },
+  { code: "won", label: "Satış", column: "Satış", tone: "bg-emerald-100 text-emerald-800 border-emerald-200" },
+  { code: "lost", label: "Red", column: "Red", tone: "bg-stone-200 text-stone-700 border-stone-300" },
 ] as const;
 
 export type StageCode = (typeof STAGES)[number]["code"];
-export const OPEN_STAGES: StageCode[] = ["new", "followup"];
+export const OPEN_STAGES: StageCode[] = ["new", "contacted", "quoted"];
 
-/** Sub-status of a request in the "Arandı" (followup) column. */
-export const CALL_STATUSES = [
-  { code: "soft_no", label: "Yumuşak red", tone: "bg-rose-50 text-rose-700 border-rose-200" },
-  { code: "neutral", label: "Nötr", tone: "bg-stone-50 text-stone-700 border-stone-200" },
-  { code: "awaiting", label: "Dönüş bekliyoruz", tone: "bg-amber-50 text-amber-800 border-amber-200" },
-] as const;
-export type CallStatus = (typeof CALL_STATUSES)[number]["code"];
+/** The forward path of a lead; "lost" is off the path. Also the order of the events sent to Meta. */
+export const STAGE_PATH: StageCode[] = ["new", "contacted", "quoted", "won"];
 
-/** One flat list for stage menus: Yeni, Arandı – Yumuşak red / Nötr / Dönüş bekliyoruz, Kazanıldı, Kaybedildi. */
-export const PIPELINE_OPTIONS = [
-  { value: "new", label: "Yeni" },
-  ...CALL_STATUSES.map((c) => ({ value: `followup:${c.code}`, label: `Arandı – ${c.label}` })),
-  { value: "won", label: "Arandı – Kazanıldı" },
-  { value: "lost", label: "Arandı – Kaybedildi" },
-];
-
-export function pipelineValue(stage: string, status: string | null | undefined) {
-  return stage === "followup" ? `followup:${status ?? "neutral"}` : stage;
-}
-
-export function callStatus(code: string | null | undefined) {
-  return CALL_STATUSES.find((c) => c.code === code) ?? null;
-}
+/** Call outcomes that mean the person was not reached: they add to the "Ulaşılamadı" badge of a new lead. */
+export const UNREACHED_OUTCOMES = ["no_answer", "busy", "wrong_number"];
 
 export function stage(code: string) {
   return STAGES.find((s) => s.code === code) ?? STAGES[0];
