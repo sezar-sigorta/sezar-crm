@@ -88,14 +88,14 @@ export async function listRecentMetaLeads(days = 90) {
 
 // Standard Meta field keys → our fields. Everything else is kept as a form answer.
 const NAME_KEYS = ["full_name", "ad_soyad", "ad_ve_soyad", "isim"];
-const FIRST = ["first_name"];
-const LAST = ["last_name"];
+const FIRST = ["first_name", "adı", "adınız", "ad"];
+const LAST = ["last_name", "soyadı", "soyadınız", "soyad"];
 const PHONE_KEYS = ["phone_number", "phone", "telefon", "telefon_numarası", "cep_telefonu"];
 const EMAIL_KEYS = ["email", "e-posta", "eposta"];
 const CITY_KEYS = ["city", "şehir", "sehir", "il"];
 const COMPANY_KEYS = ["company_name", "şirket_adı", "sirket_adi", "firma_adı", "firma"];
 const JOB_KEYS = ["job_title", "unvan", "pozisyon"];
-const PRODUCT_KEYS = ["sigorta_türü", "sigorta_turu", "hangi_sigorta", "urun", "ürün", "poliçe_türü"];
+const PRODUCT_KEYS = ["sigorta_türü", "sigorta_turu", "hangi_sigorta", "urun", "ürün", "poliçe_türü", "hangi_sigortalarla_ilgileniyorsunuz?", "hangi_sigortayla_ilgileniyorsunuz?"];
 
 function pretty(key: string) {
   const s = key.replace(/_/g, " ").replace(/\s+/g, " ").trim();
