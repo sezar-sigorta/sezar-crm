@@ -66,7 +66,7 @@ export default async function Raporlar({ searchParams }: { searchParams: Promise
       <StatGrid>
         <Stat label="Toplam talep" value={String(total)} foot={`${rows.length} ${col.toLocaleLowerCase("tr")}`} sub="Seçili dönemde gelen" />
         <Stat label="Ulaşılan" value={pct(reached, total)} foot={`${reached} talep`} sub="İlk dönüşü yapılanlar" />
-        <Stat label="Kazanılan" value={pct(won, total)} foot={`${won} talep`} sub="Poliçeye dönenler" />
+        <Stat label="Satış" value={pct(won, total)} foot={`${won} talep`} sub="Poliçeye dönenler" />
         <Stat
           label={`En iyi dönüşen ${col.toLocaleLowerCase("tr")}`}
           value={best ? pct(best.won, best.total) : "—"}

@@ -4,9 +4,9 @@ import { CheckIcon, SearchIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { addReminder, assignRequest, logActivity, moveStage, setCallStatus, setContactTags, setReminderDone, setRequestProduct, updateQuote } from "@/app/(app)/actions";
+import { addReminder, assignRequest, logActivity, moveStage, setContactTags, setReminderDone, setRequestProduct, updateQuote } from "@/app/(app)/actions";
 import type { Contact, Request } from "@/db/schema";
-import { PIPELINE_OPTIONS, PRODUCTS, STAGES, callStatus, formLabel, pipelineValue, productLabel, platformLabel, sourceLabel } from "@/lib/constants";
+import { PRODUCTS, STAGES, formLabel, productLabel, platformLabel, sourceLabel } from "@/lib/constants";
 import { fmtDate, fmtDateTime, toLocalInput } from "@/lib/format";
 import { formatPhone, whatsappLink } from "@/lib/phone";
 import { Badge } from "@/components/ui/badge";
@@ -19,9 +19,10 @@ import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { SourceChip, StageChip } from "./chips";
+import { SourceChip, StageChip, UnreachableBadge } from "./chips";
 import { useLeadHref } from "./lead-table";
 import { LostDialog } from "./lost-dialog";
+import { QuoteDialog } from "./quote-dialog";
 import { useFormAction } from "./use-form-action";
 
 type Detail = {
@@ -347,20 +348,25 @@ function Field({ id, label, children }: { id: string; label: string; children: R
 
 function Management({ r, team }: { r: Request; team: { id: string; name: string }[] }) {
   const [pending, start] = useTransition();
-  const [stage, setStage] = useState(pipelineValue(r.stage, r.callStatus));
+  const [stage, setStage] = useState(r.stage);
   const [lost, setLost] = useState(false);
+  const [quote, setQuote] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const tone = r.stage === "followup" ? callStatus(r.callStatus)?.tone : STAGES.find((s) => s.code === r.stage)?.tone;
+  // The server can move the stage too (a quote amount entered on a new lead → "Teklif Verildi").
+  useEffect(() => setStage(r.stage), [r.stage]);
+  const tone = STAGES.find((s) => s.code === stage)?.tone;
 
-  function changeStage(value: string, reason?: string) {
-    const [to, status] = value.split(":");
+  function changeStage(to: string, reason?: string, amount?: string) {
     if (to === "lost" && !reason) return setLost(true);
+    if (to === "quoted" && amount === undefined) return setQuote(true);
     setErr(null);
-    setStage(value);
+    setStage(to);
     start(async () => {
-      if (to === "followup" && status) return void (await setCallStatus(r.id, status));
-      const res = await moveStage(r.id, to, reason);
-      if (res && "error" in res && res.error) setErr(res.error);
+      const res = await moveStage(r.id, to, reason, amount);
+      if (res && "error" in res && res.error) {
+        setErr(res.error);
+        setStage(r.stage);
+      }
     });
   }
 
@@ -388,8 +394,8 @@ function Management({ r, team }: { r: Request; team: { id: string; name: string 
               <SelectValue />
             </SelectTrigger>
             <SelectContent position="popper">
-              {PIPELINE_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
+              {STAGES.map((o) => (
+                <SelectItem key={o.code} value={o.code}>
                   {o.label}
                 </SelectItem>
               ))}
@@ -418,14 +424,34 @@ function Management({ r, team }: { r: Request; team: { id: string; name: string 
             placeholder="—"
             onBlur={(e) => {
               const before = r.quoteAmount ? Number(r.quoteAmount).toLocaleString("tr-TR") : "";
-              if (e.target.value !== before) start(() => updateQuote(r.id, e.target.value));
+              const v = e.target.value;
+              if (v !== before)
+                start(async () => {
+                  await updateQuote(r.id, v);
+                });
             }}
             className="h-9"
           />
         </Field>
       </div>
-      {r.stage === "lost" && r.lostReason && <p className="mt-2 text-sm text-muted-foreground">Kayıp nedeni: {r.lostReason}</p>}
+      {r.stage === "new" && r.unreachableCount > 0 && (
+        <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
+          <UnreachableBadge count={r.unreachableCount} />
+          {r.unreachableCount} kez arandı, açmadı.
+        </p>
+      )}
+      {r.stage === "lost" && r.lostReason && <p className="mt-2 text-sm text-muted-foreground">Red nedeni: {r.lostReason}</p>}
       {err && <p className="mt-2 text-sm text-brand">{err}</p>}
+      {quote && (
+        <QuoteDialog
+          initial={r.quoteAmount}
+          onCancel={() => setQuote(false)}
+          onConfirm={(amount) => {
+            setQuote(false);
+            changeStage("quoted", undefined, amount);
+          }}
+        />
+      )}
       {lost && (
         <LostDialog
           onCancel={() => setLost(false)}

@@ -21,7 +21,7 @@ export function LostDialog({ onCancel, onConfirm }: { onCancel: () => void; onCo
           className="grid gap-4"
         >
           <DialogHeader>
-            <DialogTitle className="font-display text-lg">Neden kaybedildi?</DialogTitle>
+            <DialogTitle className="font-display text-lg">Neden reddetti?</DialogTitle>
             <DialogDescription>Raporlarda hangi reklamın ve ürünün neden kaybettirdiğini görmek için.</DialogDescription>
           </DialogHeader>
           <RadioGroup value={reason} onValueChange={setReason} className="gap-1.5">
@@ -44,7 +44,7 @@ export function LostDialog({ onCancel, onConfirm }: { onCancel: () => void; onCo
               Vazgeç
             </Button>
             <Button type="submit" disabled={!reason}>
-              Kaybedildi olarak işaretle
+              Red olarak işaretle
             </Button>
           </DialogFooter>
         </form>

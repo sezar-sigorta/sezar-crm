@@ -51,7 +51,7 @@ export default async function Dashboard() {
         <Stat
           label="Dönüşüm (30 gün)"
           value={total30 ? `%${Math.round((won30 / total30) * 100)}` : "—"}
-          foot={`${won30} / ${total30} talep kazanıldı`}
+          foot={`${won30} / ${total30} talep satışa döndü`}
           sub="Tüm kaynaklar"
         />
       </StatGrid>
@@ -141,7 +141,7 @@ export default async function Dashboard() {
                   <TableHead className="pl-6">Kaynak</TableHead>
                   <TableHead className="text-right">Talep</TableHead>
                   <TableHead className="text-right">Ulaşılan</TableHead>
-                  <TableHead className="text-right">Kazanılan</TableHead>
+                  <TableHead className="text-right">Satış</TableHead>
                   <TableHead className="pr-6 text-right">Ort. ilk dönüş</TableHead>
                 </TableRow>
               </TableHeader>

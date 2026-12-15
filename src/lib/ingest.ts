@@ -1,6 +1,7 @@
-import { and, eq, gte, inArray } from "drizzle-orm";
+import { and, arrayContains, eq, gte, inArray, or } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { OPEN_STAGES, PARTIAL_NOTE, type ProductCode, type SourceCode, productLabel, sourceLabel } from "./constants";
+import { metaLeadIdOf, queueMetaStageEvents } from "./meta-crm";
 import { normalizePhone } from "./phone";
 
 const { contacts, requests, activities } = schema;
@@ -61,13 +62,21 @@ export async function ingestLead(lead: IncomingLead): Promise<IngestResult> {
   const kind = lead.segment === "kurumsal" ? "kurumsal" : "bireysel";
   const company = lead.companyName?.trim() || null;
   const byPhone = and(eq(contacts.kind, kind), eq(contacts.phone, phone));
+  // Meta lead id: Meta later gets this lead's stage events (lib/meta-crm.ts). Events are stamped with the time we
+  // received the lead, which is always after Meta's lead generation time as Meta requires.
+  const metaLeadId = metaLeadIdOf(lead.externalId);
+  const eventAt = new Date();
 
   return db.transaction(async (tx) => {
     if (lead.externalId) {
       const [dup] = await tx
         .select({ id: requests.id, contactId: requests.contactId })
         .from(requests)
-        .where(eq(requests.externalId, lead.externalId));
+        .where(
+          metaLeadId
+            ? or(eq(requests.externalId, lead.externalId), arrayContains(requests.metaLeadIds, [metaLeadId]))
+            : eq(requests.externalId, lead.externalId),
+        );
       if (dup) return { ok: true as const, contactId: dup.contactId, requestId: dup.id, created: "duplicate" as const };
     }
 
@@ -116,7 +125,7 @@ export async function ingestLead(lead: IncomingLead): Promise<IngestResult> {
     // Merge into a recent open request for the same product?
     const since = new Date(now.getTime() - MERGE_WINDOW_DAYS * 864e5);
     const [open] = await tx
-      .select({ id: requests.id, answers: requests.answers })
+      .select({ id: requests.id, answers: requests.answers, stage: requests.stage, metaLeadIds: requests.metaLeadIds })
       .from(requests)
       .where(
         and(
@@ -131,8 +140,14 @@ export async function ingestLead(lead: IncomingLead): Promise<IngestResult> {
     if (open && !lead.createdBy) {
       await tx
         .update(requests)
-        .set({ answers: mergeAnswers(open.answers, lead.answers), updatedAt: now })
+        .set({
+          answers: mergeAnswers(open.answers, lead.answers),
+          updatedAt: now,
+          ...(metaLeadId ? { metaLeadIds: [...open.metaLeadIds, metaLeadId] } : {}),
+        })
         .where(eq(requests.id, open.id));
+      // The merged Meta lead gets every stage the request has already reached, starting with "Yeni lead".
+      if (metaLeadId) await queueMetaStageEvents(tx, open, open.stage, eventAt, [metaLeadId], eventAt);
       await tx.insert(activities).values({
         contactId: contact.id,
         requestId: open.id,
@@ -154,12 +169,14 @@ export async function ingestLead(lead: IncomingLead): Promise<IngestResult> {
         sourceDetail: lead.sourceDetail ?? {},
         answers: lead.answers ?? {},
         externalId: lead.externalId || null,
+        metaLeadIds: metaLeadId ? [metaLeadId] : [],
         assignedTo: lead.createdBy ?? contact.ownerId ?? null,
         createdAt: now,
         stageChangedAt: now,
         updatedAt: now,
       })
       .returning({ id: requests.id });
+    if (metaLeadId) await queueMetaStageEvents(tx, { id: req.id, metaLeadIds: [metaLeadId] }, "new", eventAt);
 
     await tx.insert(activities).values({
       contactId: contact.id,

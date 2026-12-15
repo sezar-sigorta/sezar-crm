@@ -31,7 +31,8 @@ const requestWithContact = {
   sourceDetail: requests.sourceDetail,
   answers: requests.answers,
   stage: requests.stage,
-  callStatus: requests.callStatus,
+  unreachableCount: requests.unreachableCount,
+  quoteAmount: requests.quoteAmount,
   assignedTo: requests.assignedTo,
   firstContactedAt: requests.firstContactedAt,
   stageChangedAt: requests.stageChangedAt,
@@ -191,7 +192,7 @@ export async function listLeads(opts: { q?: string; source?: string; stage?: str
       products: sql<string[]>`array_agg(distinct ${requests.product})`.as("products"),
       sources: sql<string[]>`array_agg(distinct ${requests.source})`.as("sources"),
       // Most advanced open stage, for a quick status column.
-      stage: sql<string | null>`(array_agg(${requests.stage} order by array_position(array['followup','new','lost','won'], ${requests.stage})))[1]`.as(
+      stage: sql<string | null>`(array_agg(${requests.stage} order by array_position(array['quoted','contacted','new','lost','won'], ${requests.stage})))[1]`.as(
         "stage",
       ),
       lastAt: sql<Date>`max(${requests.createdAt})`.as("last_at"),
@@ -317,10 +318,10 @@ export async function campaignReport(group: ReportGroup, days: number | null) {
       key: sql<string | null>`${key}`,
       parent: sql<string | null>`${parent}`,
       total: count(),
-      reached: sql<number>`count(*) filter (where ${requests.stage} <> 'new')`.mapWith(Number),
+      reached: sql<number>`count(*) filter (where ${requests.stage} in ('contacted', 'quoted', 'won') or (${requests.stage} = 'lost' and ${requests.lostReason} is distinct from 'Ulaşılamadı'))`.mapWith(Number),
       won: sql<number>`count(*) filter (where ${requests.stage} = 'won')`.mapWith(Number),
       lost: sql<number>`count(*) filter (where ${requests.stage} = 'lost')`.mapWith(Number),
-      open: sql<number>`count(*) filter (where ${requests.stage} in ('new', 'followup'))`.mapWith(Number),
+      open: sql<number>`count(*) filter (where ${requests.stage} in ('new', 'contacted', 'quoted'))`.mapWith(Number),
       waiting: sql<number>`count(*) filter (where ${requests.stage} = 'new')`.mapWith(Number),
       avgFirstResponseMin: sql<number | null>`avg(extract(epoch from (${requests.firstContactedAt} - ${requests.createdAt})) / 60)`.mapWith((v) =>
         v == null ? null : Number(v),

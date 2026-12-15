@@ -3,6 +3,7 @@ import { NextResponse, after } from "next/server";
 import { getDb, schema } from "@/db";
 import { sendCapiLead } from "@/lib/capi";
 import { ingestLead } from "@/lib/ingest";
+import { flushMetaEventsSoon } from "@/lib/meta-crm";
 import { recordOnlinePolicy } from "@/lib/online-policy";
 import { safeEqual } from "@/lib/secrets";
 import { websitePayloadToLeads } from "@/lib/website";
@@ -41,6 +42,7 @@ export async function POST(req: Request) {
         .update(schema.inbox)
         .set(r.ok ? { status: "processed", requestId: r.requestId } : { status: "failed", error: r.error })
         .where(eq(schema.inbox.id, row.id));
+      flushMetaEventsSoon(); // a Meta lead that bought online: "Satış oldu" (lib/meta-crm.ts)
       return NextResponse.json(r, { status: r.ok ? 200 : 422 });
     }
 
