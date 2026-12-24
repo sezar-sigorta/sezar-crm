@@ -5,6 +5,7 @@ import { ingestLead } from "@/lib/ingest";
 import { fetchMetaLead, metaLeadToIncoming } from "@/lib/meta";
 import { flushMetaEventsSoon } from "@/lib/meta-crm";
 import { safeEqual, validMetaSignature } from "@/lib/secrets";
+import { notifyFailureSoon, notifyLeadSoon } from "@/lib/slack";
 
 // Meta webhook for Lead Ads ("leadgen" field of the Page object).
 // Setup: developers.facebook.com → your app → Webhooks → Page → subscribe to "leadgen",
@@ -53,7 +54,8 @@ export async function POST(req: Request) {
       .returning({ id: schema.inbox.id });
     try {
       const { lead, formName } = await fetchMetaLead(v.leadgen_id!);
-      const result = await ingestLead(metaLeadToIncoming(lead, formName));
+      const incoming = metaLeadToIncoming(lead, formName);
+      const result = await ingestLead(incoming);
       await db
         .update(schema.inbox)
         .set(
@@ -62,8 +64,11 @@ export async function POST(req: Request) {
             : { status: "failed", error: result.error, payload: { ...v, lead, formName } },
         )
         .where(eq(schema.inbox.id, row.id));
+      if (result.ok) notifyLeadSoon([{ lead: incoming, result }]);
+      else notifyFailureSoon("meta", result.error, incoming);
     } catch (e) {
       console.error("meta lead failed", v.leadgen_id, e);
+      notifyFailureSoon("meta", "unexpected");
       await db
         .update(schema.inbox)
         .set({ status: "failed", error: String(e).slice(0, 500) })

@@ -54,6 +54,7 @@ Dev sunucusu açıkken production build almak için ayrı klasör kullanın, yok
    - **Yarım formlar:** Ürün formunda telefon artık ilk ekranda. Kişi telefonunu bırakıp formu 15 dakika içinde tamamlamazsa talep "Ürün teklif formu (yarım)" formuyla ve "Durum" notuyla gelir; sonradan tamamlarsa aynı talebe eklenir ve not silinir.
    - **Meta Dönüşüm API'si (isteğe bağlı):** `META_PIXEL_ID` ve `META_CAPI_TOKEN` girilirse sitedeki her talep, ziyaretçi çerez bildiriminde "Kabul et" dediyse, sunucudan da Meta'ya `Lead` olarak gönderilir (`src/lib/capi.ts`). Pikselle aynı `event_id`'yi taşıdığı için Meta bir kez sayar. Ad, telefon, e-posta gönderilmez; yalnızca pikselin zaten gönderdiği bilgiler (sayfa, IP, tarayıcı, `_fbp`/`_fbc`).
    - **Meta satış bildirimi (Conversions API – CRM, isteğe bağlı):** Meta lead formlarından gelen lead'lerin aşamaları (Yeni lead → Ulaşıldı → Teklif verildi → Satış oldu) Meta'ya bildirilir; reklamlar "Kaliteli lead" hedefiyle çalışabilir (`src/lib/meta-crm.ts`). Events Manager → Veri kaynağı bağla → CRM ile açılan veri kümesinin kimliği `META_CRM_DATASET_ID`, erişim anahtarı `META_CRM_TOKEN` (anahtar boşsa `META_CAPI_TOKEN` kullanılır; veri kümesi girilmeden hiçbir şey gönderilmez). Gönderilemeyenler her sabah `/api/cron/meta-events` ile yeniden denenir: Vercel'de `CRON_SECRET` tanımlayın. Yalnızca lead ID ve aşama gider; Red bildirilmez.
+   - **Slack bildirimleri (isteğe bağlı):** Yeni lead, online poliçe ve işlenemeyen form Slack kanalına düşer (`src/lib/slack.ts`). api.slack.com/apps → uygulama → *Incoming Webhooks* → kanal için alınan adres `SLACK_WEBHOOK_URL` olarak yalnızca *Production* ortamına girilir. Formdaki bilgiler mesajda görünür; T.C. / vergi numarasının son 3 hanesi gösterilir (`SLACK_SHOW_FULL_TC=1` ile tamamı). CRM'de elle yapılan işlemler bildirilmez.
 7. **Meta Lead Ads:**
    - developers.facebook.com'da bir uygulama (Business türü) oluşturun. *App secret* → `META_APP_SECRET`.
    - *Webhooks → Page* → callback `https://crm.sezarsigorta.com/api/meta/webhook`, verify token → `META_VERIFY_TOKEN` (kendiniz belirleyin), `leadgen` alanına abone olun.
@@ -64,6 +65,6 @@ Dev sunucusu açıkken production build almak için ayrı klasör kullanın, yok
 
 ## Bilinen sınırlar / sonraki adımlar
 
-- Yeni lead geldiğinde bildirim yok (site formları WordPress e-postasıyla geliyor). Faz 1.5: e-posta / WhatsApp bildirimi.
+- Slack bildirimi gönderilemezse (Slack kapalıysa) bir kez daha denenir, sonra vazgeçilir; lead CRM'de durur.
 - AI özellikleri canlı bir API anahtarıyla henüz denenmedi (geliştirme ortamında anahtar yoktu).
 - Giriş denemesi sınırı sunucu belleğindedir (tek sunucu için yeterli).

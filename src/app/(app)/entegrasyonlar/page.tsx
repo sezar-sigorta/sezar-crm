@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { PullMetaButton } from "@/components/pull-meta-button";
 import { RetryButton } from "@/components/retry-button";
 import { SendMetaEventsButton } from "@/components/send-meta-events-button";
+import { TestSlackButton } from "@/components/test-slack-button";
 import { Chip, PageHeader } from "@/components/chips";
 import { EmptyText, SectionCard } from "@/components/section-card";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { fmtDateTime } from "@/lib/format";
 import { META_STAGE_EVENTS, metaCrmConfigured, metaEventStats } from "@/lib/meta-crm";
 import { recentInbox } from "@/lib/queries";
+import { slackConfigured } from "@/lib/slack";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +81,20 @@ export default async function Entegrasyonlar() {
             </p>
             {crmOk && <SendMetaEventsButton />}
           </CardContent>
+        </Card>
+        <Card className="md:col-span-2">
+          <CardHeader>
+            <Head name="Slack bildirimleri" ok={slackConfigured()} need="SLACK_WEBHOOK_URL" />
+            <CardDescription>
+              Siteden veya Meta&apos;dan yeni lead gelince, online poliçe satılınca ve bir form işlenemeyince Slack kanalına formdaki bilgilerle mesaj gider.
+              {process.env.SLACK_SHOW_FULL_TC === "1" ? " T.C. kimlik numaraları tam gösterilir." : " T.C. kimlik numaralarının yalnızca son 3 hanesi görünür."}
+            </CardDescription>
+          </CardHeader>
+          {slackConfigured() && (
+            <CardContent>
+              <TestSlackButton />
+            </CardContent>
+          )}
         </Card>
       </div>
 

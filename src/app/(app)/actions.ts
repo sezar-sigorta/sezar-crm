@@ -27,6 +27,7 @@ import { fetchMetaLead, listRecentMetaLeads, metaLeadToIncoming } from "@/lib/me
 import { flushMetaEvents, flushMetaEventsSoon, queueMetaStageEvents } from "@/lib/meta-crm";
 import { normalizePhone } from "@/lib/phone";
 import { insertPolicy, makeCustomer, syncRenewalAlarms } from "@/lib/policies";
+import { sendSlackTest } from "@/lib/slack";
 import { websitePayloadToLeads } from "@/lib/website";
 
 const { contacts, requests, activities, inbox, policies, reminders } = schema;
@@ -944,6 +945,11 @@ export async function sendMetaEventsNow() {
   return res;
 }
 
+/** "Deneme mesajı gönder" on the Entegrasyonlar page. */
+export async function testSlack(): Promise<{ error: string | null }> {
+  const user = await requireUser();
+  return { error: await sendSlackTest(user.name) };
+}
 
 export type PullMetaResult =
   | { ok: true; forms: number; found: number; imported: number; known: number; failed: number }
