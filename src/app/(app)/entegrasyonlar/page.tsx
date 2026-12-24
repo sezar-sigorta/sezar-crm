@@ -115,7 +115,7 @@ export default async function Entegrasyonlar() {
               {rows.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell className="pl-5">{fmtDateTime(r.createdAt)}</TableCell>
-                  <TableCell>{r.channel === "meta" ? "Meta" : "Web sitesi"}</TableCell>
+                  <TableCell>{r.channel === "meta" ? "Meta" : r.channel === "instagram" ? `Instagram DM (test) · ${igNote(r.payload)}` : "Web sitesi"}</TableCell>
                   <TableCell>
                     {r.status === "processed" ? (
                       <Chip tone="border-emerald-200 bg-emerald-50 text-emerald-800">İşlendi</Chip>
@@ -168,4 +168,10 @@ function Row({ k, v }: { k: string; v: string }) {
       <dd className="font-mono text-xs leading-5 break-all">{v}</dd>
     </div>
   );
+}
+
+/** Test stage of Instagram DMs (api/meta/instagram): "gelen · metin", plus whether another app owns the chat. */
+function igNote(payload: unknown) {
+  const p = (payload ?? {}) as { direction?: string; kind?: string; list?: string };
+  return [p.direction, p.kind, p.list === "standby" && "başka uygulamada"].filter(Boolean).join(" · ");
 }
