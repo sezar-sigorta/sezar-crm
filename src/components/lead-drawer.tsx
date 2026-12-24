@@ -1,10 +1,11 @@
 "use client";
 
-import { CheckIcon, SearchIcon, XIcon } from "lucide-react";
+import { CheckIcon, SearchIcon, Trash2Icon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { addReminder, assignRequest, logActivity, moveStage, setContactTags, setReminderDone, setRequestProduct, updateQuote } from "@/app/(app)/actions";
+import { toast } from "sonner";
+import { addReminder, assignRequest, deleteLead, logActivity, moveStage, setContactTags, setReminderDone, setRequestProduct, updateQuote } from "@/app/(app)/actions";
 import type { Contact, Request } from "@/db/schema";
 import { PRODUCTS, STAGES, formLabel, productLabel, platformLabel, sourceLabel } from "@/lib/constants";
 import { fmtDate, fmtDateTime, toLocalInput } from "@/lib/format";
@@ -20,6 +21,7 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTi
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { SourceChip, StageChip, UnreachableBadge } from "./chips";
+import { DeleteLeadDialog } from "./delete-lead-dialog";
 import { useLeadHref } from "./lead-table";
 import { LostDialog } from "./lost-dialog";
 import { QuoteDialog } from "./quote-dialog";
@@ -29,6 +31,7 @@ type Detail = {
   request: Request;
   contact: Contact;
   others: { id: string; product: string; stage: string; source: string; createdAt: Date }[];
+  hasPolicy: boolean;
   notes: { id: string; type: string; body: string | null; createdAt: Date; userName: string | null }[];
   alarms: { id: string; title: string; dueAt: Date; kind: string }[];
   allTags: string[];
@@ -41,7 +44,7 @@ const NOTE_MAX = 1000;
  * source (Meta, website, typed in): an empty field shows "—" instead of disappearing.
  */
 export function LeadDrawer({ detail, team, closeHref }: { detail: Detail; team: { id: string; name: string }[]; closeHref: string }) {
-  const { request: r, contact: c, others, notes, alarms, allTags } = detail;
+  const { request: r, contact: c, others, hasPolicy, notes, alarms, allTags } = detail;
   const d = r.sourceDetail ?? {};
   const answers = Object.entries(r.answers ?? {}).filter(([k]) => k !== "Form");
   const leadHref = useLeadHref();
@@ -237,9 +240,51 @@ export function LeadDrawer({ detail, team, closeHref }: { detail: Detail; team: 
               <p className="text-sm text-muted-foreground">Başka talep yok.</p>
             )}
           </Section>
+
+          {/* 10. Silme */}
+          <Section>
+            <DeleteLead r={r} name={c.fullName} person={!others.length && c.lifecycle === "lead" && !hasPolicy} closeHref={closeHref} />
+          </Section>
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+function DeleteLead({ r, name, person, closeHref }: { r: Request; name: string; person: boolean; closeHref: string }) {
+  const router = useRouter();
+  const [ask, setAsk] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const remove = () => {
+    setErr(null);
+    start(async () => {
+      try {
+        const res = await deleteLead(r.id);
+        if (!res.ok) return setErr(res.error);
+        toast.success(res.person ? "Lead silindi" : "Talep silindi", { description: name });
+        router.replace(closeHref, { scroll: false });
+      } catch {
+        setErr("Silinemedi, tekrar deneyin.");
+      }
+    });
+  };
+  return (
+    <>
+      <Button
+        type="button"
+        variant="destructive"
+        size="sm"
+        onClick={() => {
+          setErr(null);
+          setAsk(true);
+        }}
+      >
+        <Trash2Icon data-icon="inline-start" />
+        {person ? "Lead'i sil" : "Bu talebi sil"}
+      </Button>
+      {ask && <DeleteLeadDialog name={name} product={productLabel(r.product)} person={person} pending={pending} error={err} onCancel={() => setAsk(false)} onConfirm={remove} />}
+    </>
   );
 }
 

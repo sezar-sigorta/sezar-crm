@@ -373,7 +373,7 @@ export async function leadDetail(requestId: string) {
     .where(and(eq(requests.contactId, row.contact.id), sql`${requests.id} <> ${requestId}`))
     .orderBy(desc(requests.createdAt))
     .limit(10);
-  const [notes, alarms, tagRows] = await Promise.all([
+  const [notes, alarms, tagRows, [policy]] = await Promise.all([
     db
       .select({ id: activities.id, type: activities.type, body: activities.body, createdAt: activities.createdAt, userName: users.name })
       .from(activities)
@@ -389,8 +389,9 @@ export async function leadDetail(requestId: string) {
       .limit(5),
     // Every tag in use, for suggestions in the tag box.
     db.select({ tag: sql<string>`distinct unnest(${contacts.tags})` }).from(contacts),
+    db.select({ id: policies.id }).from(policies).where(eq(policies.contactId, row.contact.id)).limit(1),
   ]);
-  return { ...row, others, notes, alarms, allTags: tagRows.map((t) => t.tag).sort((a, b) => a.localeCompare(b, "tr")) };
+  return { ...row, others, hasPolicy: !!policy, notes, alarms, allTags: tagRows.map((t) => t.tag).sort((a, b) => a.localeCompare(b, "tr")) };
 }
 
 /** Leads per day (Istanbul time) and channel for the last `days` days, oldest first, gaps filled with 0. */

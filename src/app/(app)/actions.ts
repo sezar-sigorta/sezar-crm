@@ -21,6 +21,7 @@ import {
   stage as stageOf,
 } from "@/lib/constants";
 import { addYearsYmd, fmtYmd, fromLocalInput } from "@/lib/format";
+import { deletePerson, deleteRequest } from "@/lib/delete-lead";
 import { ingestLead } from "@/lib/ingest";
 import { fetchMetaLead, listRecentMetaLeads, metaLeadToIncoming } from "@/lib/meta";
 import { flushMetaEvents, flushMetaEventsSoon, queueMetaStageEvents } from "@/lib/meta-crm";
@@ -128,6 +129,26 @@ export async function markUnreachable(requestId: string) {
     });
   });
   refresh(r.contactId);
+}
+
+/* ------------------------------------------------------------------ deleting */
+
+/** "Sil" in the Lead Merkezi panel: this request, and the person too when nothing else is known about them. */
+export async function deleteLead(requestId: string) {
+  const user = await requireUser();
+  const res = await deleteRequest(uuid.parse(requestId), user.uid);
+  if (res.ok) refresh(res.contactId);
+  return res;
+}
+
+/** "Lead'i sil" in the profile menu: the whole profile. */
+export async function deleteContact(contactId: string) {
+  await requireUser();
+  const res = await deletePerson(uuid.parse(contactId));
+  if (!res.ok) return { error: res.error };
+  refresh();
+  // Redirect from the server: the profile page this was pressed on no longer exists.
+  redirect("/leadler");
 }
 
 /* ------------------------------------------------------------- lead → customer */
