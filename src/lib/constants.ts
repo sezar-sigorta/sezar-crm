@@ -107,15 +107,30 @@ export const NEXT_STEPS = [
   { code: "write_whatsapp", label: "WhatsApp'tan yaz", tone: "bg-emerald-100 text-emerald-800 border-emerald-200" },
 ] as const;
 
+/** This reason needs an explanation; it is stored together with it as "Diğer: …". */
+export const LOST_OTHER = "Diğer";
+export const LOST_NOTE_MAX = 200;
+
 export const LOST_REASONS = [
   "Fiyat yüksek bulundu",
   "Başka acenteden yaptırdı",
   "Ulaşılamadı",
   "Vazgeçti / ihtiyacı yok",
   "Uygun teklif çıkmadı",
+  "TC paylaşmak istemedi",
   "Yanlış / sahte başvuru",
-  "Diğer",
+  LOST_OTHER,
 ];
+
+/** The reason as it is stored, or null when it is unknown or "Diğer" has no explanation. */
+export function cleanLostReason(reason: string | undefined) {
+  const r = reason?.trim() ?? "";
+  if (r.startsWith(`${LOST_OTHER}:`)) {
+    const note = r.slice(LOST_OTHER.length + 1).trim().slice(0, LOST_NOTE_MAX);
+    return note ? `${LOST_OTHER}: ${note}` : null;
+  }
+  return r !== LOST_OTHER && LOST_REASONS.includes(r) ? r : null;
+}
 
 export const SOURCES = [
   { code: "website", label: "Web sitesi" },
@@ -279,4 +294,12 @@ export const RENEWAL_ALARM_DAYS = [30, 7];
 export const PARTIAL_NOTE = "Form yarıda bırakıldı";
 export function isPartial(answers: Record<string, string> | null | undefined) {
   return String(answers?.Durum ?? "").startsWith(PARTIAL_NOTE);
+}
+
+/** Set in sourceDetail when someone moves a half-finished form to "Yeni Lead" by hand. The form answers keep their note. */
+export const MOVED_TO_NEW = { movedToNew: "1" };
+
+/** Shown under "Formu Bırakanlar": a new lead with a half-finished form that nobody moved to "Yeni Lead" yet. */
+export function inPartialColumn(r: { stage: string; answers: Record<string, string> | null; sourceDetail: Record<string, string> | null }) {
+  return r.stage === "new" && isPartial(r.answers) && !r.sourceDetail?.movedToNew;
 }

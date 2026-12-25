@@ -12,7 +12,7 @@ import {
   NOTE_TOPICS,
   FIRST_CALL,
   INTEREST_LEVELS,
-  LOST_REASONS,
+  MOVED_TO_NEW,
   NEXT_STEPS,
   OPEN_STAGES,
   PRODUCTS,
@@ -20,6 +20,9 @@ import {
   STAGES,
   UNREACHED_OUTCOMES,
   WHATSAPP_TEMPLATES,
+  cleanLostReason,
+  inPartialColumn,
+  isPartial,
   productLabel,
   stage as stageOf,
 } from "@/lib/constants";
@@ -67,11 +70,14 @@ async function loadContact(id: string) {
 export async function moveStage(requestId: string, to: string, lostReason?: string, quoteAmount?: string) {
   const user = await requireUser();
   if (!STAGES.some((s) => s.code === to)) throw new Error("Geçersiz aşama");
-  if (to === "lost" && !LOST_REASONS.includes(lostReason ?? "")) return { error: "Red nedeni seçin." };
+  const reason = to === "lost" ? cleanLostReason(lostReason) : null;
+  if (to === "lost" && !reason) return { error: "Red nedeni seçin; \"Diğer\" için açıklama yazın." };
   const r = await loadRequest(requestId);
   const amount = quoteAmount !== undefined ? parseMoney(quoteAmount) : null;
   if (to === "quoted" && !amount && !r.quoteAmount) return { error: "Teklif tutarını girin." };
-  if (r.stage === to && !amount) return { ok: true };
+  // "Formu Bırakanlar" is not a stage: its leads are already "new", so moving one to "Yeni Lead" only sets a mark.
+  const leavesPartial = to === "new" && inPartialColumn(r);
+  if (r.stage === to && !amount && !leavesPartial) return { ok: true };
   const db = await getDb();
   const now = new Date();
   const closed = to === "won" || to === "lost";
@@ -82,14 +88,23 @@ export async function moveStage(requestId: string, to: string, lostReason?: stri
         stage: to,
         stageChangedAt: r.stage === to ? r.stageChangedAt : now,
         updatedAt: now,
-        lostReason: to === "lost" ? lostReason : null,
+        lostReason: reason,
         closedAt: closed ? (r.closedAt ?? now) : null,
         firstContactedAt: r.firstContactedAt ?? (to !== "new" ? now : null),
         assignedTo: r.assignedTo ?? user.uid,
         ...(amount ? { quoteAmount: amount } : {}),
         ...(to === "quoted" && !r.quotedAt ? { quotedAt: now } : {}),
+        ...(to === "new" && isPartial(r.answers) ? { sourceDetail: { ...r.sourceDetail, ...MOVED_TO_NEW } } : {}),
       })
       .where(eq(requests.id, r.id));
+    if (leavesPartial)
+      await tx.insert(activities).values({
+        contactId: r.contactId,
+        requestId: r.id,
+        userId: user.uid,
+        type: "stage",
+        body: `${productLabel(r.product)}: Formu Bırakanlar → ${stageOf("new").label}`,
+      });
     if (r.stage === to) return;
     if (to === "won") await makeCustomer(tx, r.contactId, user.uid, now, `${productLabel(r.product)} talebi kazanıldı`);
     await queueMetaStageEvents(tx, r, to, now);
@@ -98,7 +113,7 @@ export async function moveStage(requestId: string, to: string, lostReason?: stri
       requestId: r.id,
       userId: user.uid,
       type: "stage",
-      body: `${productLabel(r.product)}: ${stageOf(r.stage).label} → ${stageOf(to).label}${to === "lost" ? ` (${lostReason})` : ""}${to === "quoted" && (amount ?? r.quoteAmount) ? ` (${Number(amount ?? r.quoteAmount).toLocaleString("tr-TR")} TL)` : ""}`,
+      body: `${productLabel(r.product)}: ${stageOf(r.stage).label} → ${stageOf(to).label}${to === "lost" ? ` (${reason})` : ""}${to === "quoted" && (amount ?? r.quoteAmount) ? ` (${Number(amount ?? r.quoteAmount).toLocaleString("tr-TR")} TL)` : ""}`,
       meta: { from: r.stage, to },
     });
   });

@@ -329,7 +329,7 @@ export async function campaignReport(group: ReportGroup, days: number | null) {
       avgFirstResponseMin: sql<number | null>`avg(extract(epoch from (${requests.firstContactedAt} - ${requests.createdAt})) / 60)`.mapWith((v) =>
         v == null ? null : Number(v),
       ),
-      topLostReason: sql<string | null>`mode() within group (order by ${requests.lostReason}) filter (where ${requests.stage} = 'lost')`,
+      topLostReason: sql<string | null>`mode() within group (order by case when ${requests.lostReason} like 'Diğer:%' then 'Diğer' else ${requests.lostReason} end) filter (where ${requests.stage} = 'lost')`,
       products: sql<string[]>`array_agg(distinct ${requests.product})`,
       first: sql<Date>`min(${requests.createdAt})`.mapWith((v) => new Date(v)),
       last: sql<Date>`max(${requests.createdAt})`.mapWith((v) => new Date(v)),

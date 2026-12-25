@@ -1,10 +1,10 @@
 "use client";
 
-import { BellIcon, MegaphoneIcon, MessageCircleIcon, PhoneIcon, PhoneMissedIcon } from "lucide-react";
+import { ArrowRightIcon, BellIcon, MegaphoneIcon, MessageCircleIcon, PhoneIcon, PhoneMissedIcon } from "lucide-react";
 import Link from "next/link";
 import { useOptimistic, useState, useTransition } from "react";
 import { markUnreachable, moveStage } from "@/app/(app)/actions";
-import { FIRST_RESPONSE_SLA_MIN, STAGES, formLabel, isPartial, productLabel, platformLabel, sourceLabel } from "@/lib/constants";
+import { FIRST_RESPONSE_SLA_MIN, MOVED_TO_NEW, STAGES, formLabel, inPartialColumn, productLabel, platformLabel, sourceLabel } from "@/lib/constants";
 import { ago, fmtDateTime, initials, minutesSince, nearAlarmLabel } from "@/lib/format";
 import { formatPhone, whatsappLink } from "@/lib/phone";
 import type { RequestRow } from "@/lib/queries";
@@ -36,7 +36,7 @@ const COLUMN: Record<string, { title: string; dot: string }> = {
 
 export function Kanban({ rows, team }: { rows: RequestRow[]; team: Team }) {
   const [items, setOptimistic] = useOptimistic(rows, (state, m: { id: string; stage?: string; unreachable?: true }) =>
-    state.map((r) => (r.id === m.id ? { ...r, stage: m.stage ?? r.stage, unreachableCount: r.unreachableCount + (m.unreachable ? 1 : 0), firstCall: r.firstCall ?? (m.unreachable ? "no_answer" : null) } : r)),
+    state.map((r) => (r.id === m.id ? { ...r, stage: m.stage ?? r.stage, sourceDetail: m.stage === "new" ? { ...r.sourceDetail, ...MOVED_TO_NEW } : r.sourceDetail, unreachableCount: r.unreachableCount + (m.unreachable ? 1 : 0), firstCall: r.firstCall ?? (m.unreachable ? "no_answer" : null) } : r)),
   );
   const [, start] = useTransition();
   const [over, setOver] = useState<string | null>(null);
@@ -47,7 +47,7 @@ export function Kanban({ rows, team }: { rows: RequestRow[]; team: Team }) {
 
   function move(id: string, to: string, reason?: string, amount?: string) {
     const r = items.find((x) => x.id === id);
-    if (!r || r.stage === to) return;
+    if (!r || (r.stage === to && !inPartialColumn(r))) return;
     if (to === "lost" && !reason) return setLost(id);
     if (to === "quoted" && amount === undefined) return setQuote(id);
     setError(null);
@@ -104,7 +104,7 @@ export function Kanban({ rows, team }: { rows: RequestRow[]; team: Team }) {
             // Website leads that left the phone but not the rest of the form get their own column until someone acts on them.
             const partial = s.code === "partial";
             const col = items.filter((r) =>
-              partial ? r.stage === "new" && isPartial(r.answers) : r.stage === s.code && !(s.code === "new" && isPartial(r.answers)),
+              partial ? inPartialColumn(r) : r.stage === s.code && !inPartialColumn(r),
             );
             const meta = COLUMN[s.code];
             return (
@@ -133,7 +133,7 @@ export function Kanban({ rows, team }: { rows: RequestRow[]; team: Team }) {
                     ))}
                     {col.length === 0 && (
                       <li className="px-2 py-8 text-center text-xs text-muted-foreground">
-                        {partial ? "Telefonunu bırakıp formu bitirmeyen yok. Ulaştıktan sonra kartı sağa sürükleyin." : "Buraya sürükleyin"}
+                        {partial ? "Telefonunu bırakıp formu bitirmeyen yok. Kartı Yeni Lead'e ya da ulaştıysanız sağa sürükleyin." : "Buraya sürükleyin"}
                       </li>
                     )}
                   </ul>
@@ -279,6 +279,18 @@ function LeadCard({
           )}
           {/* Quick actions: on hover (always visible on touch screens). Above the card-wide link. */}
           <span className="relative z-10 ml-auto flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+            {/* The stage menu can't do this move: the lead is already "Yeni Lead" there. */}
+            {inPartialColumn(r) && (
+              <button
+                type="button"
+                onClick={() => onMove(r.id, "new")}
+                title="Yeni Lead'e al"
+                aria-label={`${r.fullName}: Yeni Lead'e al`}
+                className="grid size-6 place-items-center rounded-md text-foreground hover:bg-muted"
+              >
+                <ArrowRightIcon className="size-3.5" aria-hidden="true" />
+              </button>
+            )}
             {r.stage === "new" && (
               <button
                 type="button"
