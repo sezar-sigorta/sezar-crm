@@ -99,7 +99,8 @@ export function Kanban({ rows, team }: { rows: RequestRow[]; team: Team }) {
         </Alert>
       )}
       <div className="-mx-4 overflow-x-auto px-4 pb-4 lg:-mx-6 lg:px-6">
-        <div className="grid min-w-[1440px] grid-cols-6 gap-3">
+        {/* Columns are at least 300px (340px from md up) so card text fits; the board scrolls sideways when they don't all fit. */}
+        <div className="grid min-w-[1860px] grid-cols-6 gap-3 md:min-w-[2100px]">
           {[{ code: "partial", label: "Formu Bırakanlar" }, ...STAGES].map((s) => {
             // Website leads that left the phone but not the rest of the form get their own column until someone acts on them.
             const partial = s.code === "partial";
@@ -217,7 +218,7 @@ function LeadCard({
           </Avatar>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <Link href={leadHref(r.id)} scroll={false} className="truncate text-sm font-medium after:absolute after:inset-0 hover:underline" title={r.fullName}>
+              <Link href={leadHref(r.id)} scroll={false} className="min-w-0 text-sm font-medium wrap-break-word after:absolute after:inset-0 hover:underline" title={r.fullName}>
                 {r.fullName}
               </Link>
               {r.lifecycle === "customer" && (
@@ -226,13 +227,15 @@ function LeadCard({
                 </Badge>
               )}
             </div>
-            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground" title={origin || undefined}>
-              <span className={cn("truncate", r.product === "genel" ? "font-medium text-brand" : "text-foreground")}>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground" title={origin || undefined}>
+              <span className={cn(r.product === "genel" ? "font-medium text-brand" : "text-foreground")}>
                 {r.product === "genel" ? "Ürün seçilmedi" : productLabel(r.product)}
               </span>
               <span aria-hidden="true">·</span>
-              <span className={cn("size-1.5 shrink-0 rounded-full", SOURCE_DOT[r.source] ?? "bg-stone-400")} aria-hidden="true" />
-              <span className="truncate">{source}</span>
+              <span className="flex items-center gap-1.5">
+                <span className={cn("size-1.5 shrink-0 rounded-full", SOURCE_DOT[r.source] ?? "bg-stone-400")} aria-hidden="true" />
+                {source}
+              </span>
             </div>
             {ad && (
               <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground" title={`Reklam: ${adPath}`}>
@@ -252,33 +255,35 @@ function LeadCard({
           )}
         </div>
 
-        <div className="mt-2 flex min-w-0 items-center gap-2 text-xs whitespace-nowrap">
-          <span className="truncate text-muted-foreground" title={fmtDateTime(r.createdAt)}>
-            {ago(r.createdAt, now)}
-          </span>
-          {late && (
-            <Badge variant="outline" className="h-5 border-brand/30 px-1.5 text-brand">
-              Gecikti
-            </Badge>
-          )}
-          {r.stage === "new" && <UnreachableBadge count={r.unreachableCount} firstCall={r.firstCall} />}
-          {r.stage === "quoted" && r.quoteAmount && (
-            <span className="text-muted-foreground tabular-nums" title="Teklif tutarı">
-              {Number(r.quoteAmount).toLocaleString("tr-TR")} ₺
+        <div className="mt-2 flex items-start gap-2 text-xs whitespace-nowrap">
+          <div className="flex min-h-6 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-muted-foreground" title={fmtDateTime(r.createdAt)}>
+              {ago(r.createdAt, now)}
             </span>
-          )}
-          {alarm && alarmText && (
-            <Badge
-              variant="outline"
-              title={`Hatırlatma: ${fmtDateTime(alarm)}`}
-              className={cn("h-5 px-1.5", due ? "border-brand/30 text-brand" : "border-transparent px-0 font-normal text-muted-foreground")}
-            >
-              <BellIcon aria-hidden="true" />
-              {alarmText}
-            </Badge>
-          )}
+            {late && (
+              <Badge variant="outline" className="h-5 border-brand/30 px-1.5 text-brand">
+                Gecikti
+              </Badge>
+            )}
+            {r.stage === "new" && <UnreachableBadge count={r.unreachableCount} firstCall={r.firstCall} />}
+            {r.stage === "quoted" && r.quoteAmount && (
+              <span className="text-muted-foreground tabular-nums" title="Teklif tutarı">
+                {Number(r.quoteAmount).toLocaleString("tr-TR")} ₺
+              </span>
+            )}
+            {alarm && alarmText && (
+              <Badge
+                variant="outline"
+                title={`Hatırlatma: ${fmtDateTime(alarm)}`}
+                className={cn("h-5 px-1.5", due ? "border-brand/30 text-brand" : "border-transparent px-0 font-normal text-muted-foreground")}
+              >
+                <BellIcon aria-hidden="true" />
+                {alarmText}
+              </Badge>
+            )}
+          </div>
           {/* Quick actions: on hover (always visible on touch screens). Above the card-wide link. */}
-          <span className="relative z-10 ml-auto flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+          <span className="relative z-10 flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
             {/* The stage menu can't do this move: the lead is already "Yeni Lead" there. */}
             {inPartialColumn(r) && (
               <button
