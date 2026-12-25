@@ -5,6 +5,8 @@ Sezar Sigorta'nın potansiyel müşteri (lead) ve müşteri takip sistemi. **Faz
 - **Lead girişi:** sezarsigorta.com formları (WordPress üzerinden), Meta (Facebook/Instagram) Lead Ads, elle ekleme.
 - **Tek profil:** Her telefon numarası tek kişi. Aynı kişinin farklı kanallardan doldurduğu formlar aynı profilde birleşir. Aynı ürün için 7 gün içinde gelen ikinci form yeni talep açmaz, mevcut talebin geçmişine eklenir.
 - **Talepler (kanban):** Yeni → Ulaşıldı → Bilgi bekleniyor → Teklif verildi → Kazanıldı / Kaybedildi (kaybedilme nedeniyle).
+- **İlk arama etiketi:** Yeni Lead'lerde "Telefonu açtı / Telefonu açmadı". Aşamayı değiştirmez; sonraki açılmayan aramalar "Ulaşılamadı ×N" rozetinde sayılır.
+- **Ulaşıldı etiketleri:** Ulaşıldı aşamasındaki lead'lerde iki etiket: İlgi (İlgisiz / Az ilgili / İlgili) ve Sonraki adım (Tekrar ara, Teklifi ilet…). Kart, tablo, lead paneli ve profilden değiştirilir; Meta'ya gönderilmez. Seçenekler: `src/lib/constants.ts` (`INTEREST_LEVELS`, `NEXT_STEPS`).
 - **Pano:** İlk dönüş bekleyenler (15 dk hedefi), bugünkü takipler, kaynak bazında talep / ulaşılan / kazanılan / ortalama ilk dönüş süresi.
 - **Leadler / Müşteriler:** Ayrı listeler. Lead profilinde veya listede "Müşteriye dönüştür" (isteğe bağlı ilk poliçeyle). Bir talep "Kazanıldı"ya çekilince ya da poliçe eklenince kişi otomatik müşteri olur.
 - **Lead profili:** Ad soyad, telefon / e-posta, geldiği kanal ve kampanya, talep ettiği poliçeler (aşamalarıyla), form cevapları, notlar ve görüşmeler, alarmlar.

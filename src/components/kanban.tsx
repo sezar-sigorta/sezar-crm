@@ -16,7 +16,10 @@ import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useLeadHref } from "./lead-table";
 import { UnreachableBadge } from "./chips";
+import { FirstCallTag } from "./first-call-tag";
+import { LeadTags } from "./lead-tags";
 import { LostDialog } from "./lost-dialog";
+import { ownerColor } from "./owner";
 import { QuoteDialog } from "./quote-dialog";
 
 type Team = { id: string; name: string }[];
@@ -33,7 +36,7 @@ const COLUMN: Record<string, { title: string; dot: string }> = {
 
 export function Kanban({ rows, team }: { rows: RequestRow[]; team: Team }) {
   const [items, setOptimistic] = useOptimistic(rows, (state, m: { id: string; stage?: string; unreachable?: true }) =>
-    state.map((r) => (r.id === m.id ? { ...r, stage: m.stage ?? r.stage, unreachableCount: r.unreachableCount + (m.unreachable ? 1 : 0) } : r)),
+    state.map((r) => (r.id === m.id ? { ...r, stage: m.stage ?? r.stage, unreachableCount: r.unreachableCount + (m.unreachable ? 1 : 0), firstCall: r.firstCall ?? (m.unreachable ? "no_answer" : null) } : r)),
   );
   const [, start] = useTransition();
   const [over, setOver] = useState<string | null>(null);
@@ -240,7 +243,7 @@ function LeadCard({
           </div>
           {owner ? (
             <Avatar size="sm" title={`Atanan: ${owner.name}`}>
-              <AvatarFallback className="bg-primary text-[10px] text-primary-foreground">{initials(owner.name)}</AvatarFallback>
+              <AvatarFallback className={cn("text-[10px] text-white", ownerColor(team, owner.id))}>{initials(owner.name)}</AvatarFallback>
             </Avatar>
           ) : (
             <Avatar size="sm" title="Atanmamış" className="after:border-dashed">
@@ -258,7 +261,7 @@ function LeadCard({
               Gecikti
             </Badge>
           )}
-          {r.stage === "new" && <UnreachableBadge count={r.unreachableCount} />}
+          {r.stage === "new" && <UnreachableBadge count={r.unreachableCount} firstCall={r.firstCall} />}
           {r.stage === "quoted" && r.quoteAmount && (
             <span className="text-muted-foreground tabular-nums" title="Teklif tutarı">
               {Number(r.quoteAmount).toLocaleString("tr-TR")} ₺
@@ -295,6 +298,10 @@ function LeadCard({
             </a>
           </span>
         </div>
+
+        {/* Above the card-wide link, so a click changes the tag instead of opening the lead. */}
+        <FirstCallTag r={r} className="relative z-10 mt-2 w-fit" />
+        <LeadTags r={r} className="relative z-10 mt-2" />
 
         {/* Keyboard / touch alternative to drag-and-drop */}
         <Select value={r.stage} onValueChange={(v) => onMove(r.id, v)}>

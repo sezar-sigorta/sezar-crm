@@ -10,7 +10,10 @@ import {
   CUSTOMER_WHATSAPP_TEMPLATES,
   NOTE_STATUSES,
   NOTE_TOPICS,
+  FIRST_CALL,
+  INTEREST_LEVELS,
   LOST_REASONS,
+  NEXT_STEPS,
   OPEN_STAGES,
   PRODUCTS,
   SOURCES,
@@ -115,6 +118,7 @@ export async function markUnreachable(requestId: string) {
       .update(requests)
       .set({
         unreachableCount: sql`${requests.unreachableCount} + 1`,
+        firstCall: r.firstCall ?? "no_answer",
         firstContactedAt: r.firstContactedAt ?? now,
         assignedTo: r.assignedTo ?? user.uid,
         updatedAt: now,
@@ -150,6 +154,75 @@ export async function deleteContact(contactId: string) {
   refresh();
   // Redirect from the server: the profile page this was pressed on no longer exists.
   redirect("/leadler");
+}
+
+/**
+ * "İlk arama" tag: did the person pick up the first call? Logs the call; null clears the tag.
+ * The stage stays as it is. "Telefonu açmadı" also counts as the first failed attempt of the "Ulaşılamadı" badge.
+ */
+export async function setFirstCall(requestId: string, value: string | null): Promise<{ ok: true } | { error: string }> {
+  const user = await requireUser();
+  const tag = FIRST_CALL.find((f) => f.code === value);
+  if (value !== null && !tag) return { error: "Geçersiz etiket." };
+  const r = await loadRequest(requestId);
+  if (r.stage !== "new" && r.stage !== "contacted") return { error: "İlk arama etiketi bu aşamada değiştirilemez." };
+  if (r.firstCall === value) return { ok: true };
+  // Correcting a wrong "açmadı" takes back the one attempt it added.
+  const count = value === "no_answer" ? Math.max(r.unreachableCount, 1) : r.firstCall === "no_answer" && r.unreachableCount === 1 ? 0 : r.unreachableCount;
+  const db = await getDb();
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    await tx
+      .update(requests)
+      .set({
+        firstCall: value,
+        unreachableCount: count,
+        updatedAt: now,
+        ...(tag ? { firstContactedAt: r.firstContactedAt ?? now, assignedTo: r.assignedTo ?? user.uid } : {}),
+      })
+      .where(eq(requests.id, r.id));
+    await tx.insert(activities).values({
+      contactId: r.contactId,
+      requestId: r.id,
+      userId: user.uid,
+      type: tag ? "call" : "system",
+      body: tag ? `İlk arama: ${tag.label}` : "İlk arama etiketi kaldırıldı",
+      meta: tag ? { product: r.product, links: [{ t: "request", id: r.id }], outcome: value === "answered" ? "reached" : "no_answer" } : {},
+    });
+  });
+  refresh(r.contactId);
+  return { ok: true };
+}
+
+/** Sets the "İlgi" and / or "Sonraki adım" tag of a lead in "Ulaşıldı"; null clears a tag. Internal only: nothing is sent to Meta. */
+export async function setLeadTags(requestId: string, change: { interest?: number | null; nextStep?: string | null }): Promise<{ ok: true } | { error: string }> {
+  const user = await requireUser();
+  const { interest, nextStep } = change;
+  const level = INTEREST_LEVELS.find((l) => l.value === interest);
+  const step = NEXT_STEPS.find((s) => s.code === nextStep);
+  if ((interest != null && !level) || (nextStep != null && !step)) return { error: "Geçersiz etiket." };
+  const r = await loadRequest(requestId);
+  if (r.stage !== "contacted") return { error: "Etiketler yalnızca Ulaşıldı aşamasında değiştirilebilir." };
+  const log: string[] = [];
+  if (interest !== undefined && interest !== r.interest) log.push(level ? `İlgi: ${level.label}` : "İlgi etiketi kaldırıldı");
+  if (nextStep !== undefined && nextStep !== r.nextStep) log.push(step ? `Sonraki adım: ${step.label}` : "Sonraki adım kaldırıldı");
+  if (!log.length) return { ok: true };
+  const db = await getDb();
+  await db.transaction(async (tx) => {
+    await tx
+      .update(requests)
+      .set({ ...(interest !== undefined ? { interest } : {}), ...(nextStep !== undefined ? { nextStep } : {}), updatedAt: new Date() })
+      .where(eq(requests.id, r.id));
+    await tx.insert(activities).values({
+      contactId: r.contactId,
+      requestId: r.id,
+      userId: user.uid,
+      type: "system",
+      body: `${productLabel(r.product)}: ${log.join(" · ")}`,
+    });
+  });
+  refresh(r.contactId);
+  return { ok: true };
 }
 
 /* ------------------------------------------------------------- lead → customer */
@@ -487,6 +560,10 @@ export async function logActivity(_: unknown, form: FormData) {
       .where(and(scope, isNull(requests.firstContactedAt)));
     // … but only a real conversation moves "Yeni Lead" → "Ulaşıldı". A failed one adds to the "Ulaşılamadı" badge.
     if (status === "reached") {
+      await db
+        .update(requests)
+        .set({ firstCall: "answered" })
+        .where(and(scope, eq(requests.stage, "new"), isNull(requests.firstCall)));
       const open = await db
         .select({ id: requests.id })
         .from(requests)
@@ -495,7 +572,7 @@ export async function logActivity(_: unknown, form: FormData) {
     } else if (UNREACHED_OUTCOMES.includes(status)) {
       await db
         .update(requests)
-        .set({ unreachableCount: sql`${requests.unreachableCount} + 1` })
+        .set({ unreachableCount: sql`${requests.unreachableCount} + 1`, firstCall: sql`coalesce(${requests.firstCall}, 'no_answer')` })
         .where(and(scope, eq(requests.stage, "new")));
     }
   }

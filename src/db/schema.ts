@@ -96,6 +96,11 @@ export const requests = pgTable(
     callStatus: text("call_status"),
     /** Failed call attempts (açmadı / meşgul / yanlış numara) while the lead is new: the "Ulaşılamadı" badge. */
     unreachableCount: integer("unreachable_count").notNull().default(0),
+    /** Result of the first call: answered | no_answer (lib/constants.ts FIRST_CALL). */
+    firstCall: text("first_call"),
+    /** Tags of a lead in "Ulaşıldı": interest 1–3 and the next step (lib/constants.ts INTEREST_LEVELS, NEXT_STEPS). */
+    interest: integer("interest"),
+    nextStep: text("next_step"),
     /** When the request first reached "Teklif Verildi". */
     quotedAt: timestamp("quoted_at", { withTimezone: true }),
     lostReason: text("lost_reason"),

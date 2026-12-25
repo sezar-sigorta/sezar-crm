@@ -23,7 +23,10 @@ import { cn } from "@/lib/utils";
 import { SourceChip, StageChip, UnreachableBadge } from "./chips";
 import { DeleteLeadDialog } from "./delete-lead-dialog";
 import { useLeadHref } from "./lead-table";
+import { FirstCallTag } from "./first-call-tag";
+import { LeadTags } from "./lead-tags";
 import { LostDialog } from "./lost-dialog";
+import { OwnerName } from "./owner";
 import { QuoteDialog } from "./quote-dialog";
 import { useFormAction } from "./use-form-action";
 
@@ -427,7 +430,7 @@ function Management({ r, team }: { r: Request; team: { id: string; name: string 
               <SelectItem value={NOBODY}>Atanmamış</SelectItem>
               {team.map((u) => (
                 <SelectItem key={u.id} value={u.id}>
-                  {u.name}
+                  <OwnerName team={team} id={u.id} />
                 </SelectItem>
               ))}
             </SelectContent>
@@ -479,7 +482,11 @@ function Management({ r, team }: { r: Request; team: { id: string; name: string 
           />
         </Field>
       </div>
-      {r.stage === "new" && r.unreachableCount > 0 && (
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 empty:hidden">
+        <FirstCallTag r={r} />
+        <LeadTags r={r} />
+      </div>
+      {r.stage === "new" && r.unreachableCount > 1 && (
         <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
           <UnreachableBadge count={r.unreachableCount} />
           {r.unreachableCount} kez arandı, açmadı.

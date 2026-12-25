@@ -86,6 +86,27 @@ export function stage(code: string) {
   return STAGES.find((s) => s.code === code) ?? STAGES[0];
 }
 
+/** Result of the first call to a lead (codes are stored in the database). */
+export const FIRST_CALL = [
+  { code: "answered", label: "Telefonu açtı", tone: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  { code: "no_answer", label: "Telefonu açmadı", tone: "bg-rose-50 text-rose-700 border-rose-200" },
+] as const;
+
+/** "İlgi" tag of a lead in "Ulaşıldı": how interested the person sounded. The value is stored in the database. */
+export const INTEREST_LEVELS = [
+  { value: 3, label: "İlgili", tone: "bg-emerald-100 text-emerald-800 border-emerald-200" },
+  { value: 2, label: "Az ilgili", tone: "bg-amber-100 text-amber-800 border-amber-200" },
+  { value: 1, label: "İlgisiz", tone: "bg-stone-200 text-stone-700 border-stone-300" },
+] as const;
+
+/** "Sonraki adım" tag of a lead in "Ulaşıldı": what we do next. Add or rename steps here; codes are stored in the database. */
+export const NEXT_STEPS = [
+  { code: "call_again", label: "Tekrar ara", tone: "bg-sky-100 text-sky-800 border-sky-200" },
+  { code: "send_quote", label: "Teklifi ilet", tone: "bg-violet-100 text-violet-800 border-violet-200" },
+  { code: "ask_info", label: "Bilgi / evrak iste", tone: "bg-amber-100 text-amber-800 border-amber-200" },
+  { code: "write_whatsapp", label: "WhatsApp'tan yaz", tone: "bg-emerald-100 text-emerald-800 border-emerald-200" },
+] as const;
+
 export const LOST_REASONS = [
   "Fiyat yüksek bulundu",
   "Başka acenteden yaptırdı",

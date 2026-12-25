@@ -12,7 +12,10 @@ import { PRODUCTS, STAGES, platformLabel, sourceLabel } from "@/lib/constants";
 import { fmtDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { UnreachableBadge } from "./chips";
+import { FirstCallTag } from "./first-call-tag";
+import { LeadTags } from "./lead-tags";
 import { LostDialog } from "./lost-dialog";
+import { OwnerName } from "./owner";
 import { QuoteDialog } from "./quote-dialog";
 
 const DETAIL_LABELS: Record<string, string> = {
@@ -67,7 +70,7 @@ export function RequestCard({ r, team, defaultOpen = false }: { r: Request; team
         <SelectItem value={NOBODY}>Atanmamış</SelectItem>
         {team.map((u) => (
           <SelectItem key={u.id} value={u.id}>
-            {u.name}
+            <OwnerName team={team} id={u.id} />
           </SelectItem>
         ))}
       </SelectContent>
@@ -134,7 +137,9 @@ export function RequestCard({ r, team, defaultOpen = false }: { r: Request; team
               className="h-7 pl-6 text-sm"
             />
           </div>
-          {r.stage === "new" && <UnreachableBadge count={r.unreachableCount} />}
+          {r.stage === "new" && <UnreachableBadge count={r.unreachableCount} firstCall={r.firstCall} />}
+          <FirstCallTag r={r} />
+          <LeadTags r={r} />
           <Select value={r.stage} disabled={pending} onValueChange={(v) => changeStage(v)}>
             <SelectTrigger size="sm" aria-label="Aşama" className={cn("h-7! rounded-full px-2.5 text-xs font-medium", STAGES.find((s) => s.code === r.stage)?.tone)}>
               <SelectValue />

@@ -15,7 +15,10 @@ import { formatPhone } from "@/lib/phone";
 import type { RequestRow } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { SourceChip, UnreachableBadge } from "./chips";
+import { FirstCallTag } from "./first-call-tag";
+import { LeadTags } from "./lead-tags";
 import { LostDialog } from "./lost-dialog";
+import { OwnerName } from "./owner";
 import { QuoteDialog } from "./quote-dialog";
 
 type Team = { id: string; name: string }[];
@@ -126,7 +129,9 @@ export function LeadTable({ rows, team, selected }: { rows: RequestRow[]; team: 
                           ))}
                         </SelectContent>
                       </Select>
-                      {r.stage === "new" && <UnreachableBadge count={r.unreachableCount} />}
+                      {r.stage === "new" && <UnreachableBadge count={r.unreachableCount} firstCall={r.firstCall} />}
+                      <FirstCallTag r={r} />
+                      <LeadTags r={r} />
                     </div>
                   </TableCell>
                   <TableCell className="px-3 py-2.5">
@@ -146,7 +151,7 @@ export function LeadTable({ rows, team, selected }: { rows: RequestRow[]; team: 
                         <SelectItem value={NOBODY}>Atanmamış</SelectItem>
                         {team.map((u) => (
                           <SelectItem key={u.id} value={u.id}>
-                            {u.name}
+                            <OwnerName team={team} id={u.id} />
                           </SelectItem>
                         ))}
                       </SelectContent>
