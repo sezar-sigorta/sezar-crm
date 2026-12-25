@@ -1,22 +1,23 @@
-import { ListFilterIcon, PlusIcon, SearchIcon, SquareKanbanIcon, TableIcon, XIcon } from "lucide-react";
+import { PlusIcon, SquareKanbanIcon, TableIcon } from "lucide-react";
+import { cookies } from "next/headers";
 import Link from "next/link";
+import { AlarmStrip } from "@/components/alarm-strip";
 import { PageHeader } from "@/components/chips";
-import { FilterSelect } from "@/components/filter-select";
 import { Kanban } from "@/components/kanban";
 import { LeadDrawer } from "@/components/lead-drawer";
+import { LeadFilters } from "@/components/lead-filters";
 import { LeadTable } from "@/components/lead-table";
 import { StatCard, StatGrid } from "@/components/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { FIRST_RESPONSE_SLA_MIN, LEAD_CHANNELS, PRODUCTS, channelOf, formLabel } from "@/lib/constants";
-import { formAndCampaignNames, leadDetail, listUsers, pipeline } from "@/lib/queries";
+import { ALARM_STRIP_COOKIE, FIRST_RESPONSE_SLA_MIN, LEAD_CHANNELS, PRODUCTS, channelOf, formLabel } from "@/lib/constants";
+import { formAndCampaignNames, leadDetail, listUsers, openAlarms, pipeline } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
-/** "Tümü" value of the filter selects (Radix Select items can't use ""). */
+/** "Tümü" value that older links may still carry. */
 const ALL = "all";
 
 type SP = Promise<Record<string, string | undefined>>;
@@ -27,19 +28,19 @@ type SP = Promise<Record<string, string | undefined>>;
  */
 export default async function Talepler({ searchParams }: { searchParams: SP }) {
   const raw = await searchParams;
-  // The filter selects submit ALL for "Tümü" (Radix Select can't hold ""): drop it like an empty value.
   const sp = Object.fromEntries(Object.entries(raw).filter(([, v]) => v && v !== ALL)) as Record<string, string | undefined>;
   const view = sp.gorunum === "tablo" ? "tablo" : "ardisik";
   // The source tab is applied in memory so every tab can show its count.
-  const [all, team, names, detail] = await Promise.all([
+  const [all, team, names, alarms, detail] = await Promise.all([
     pipeline({ q: sp.q, product: sp.urun, assignee: sp.sorumlu, form: sp.form, campaign: sp.kampanya }),
     listUsers(),
     formAndCampaignNames(),
+    openAlarms(),
     sp.lead ? leadDetail(sp.lead) : null,
   ]);
   const channel = LEAD_CHANNELS.some((c) => c.code === sp.kaynak) ? (sp.kaynak ?? "") : "";
   const rows = channel ? all.filter((r) => channelOf(r.source) === channel) : all;
-  const filtered = !!(sp.q || sp.urun || sp.sorumlu || sp.form || sp.kampanya);
+  const alarmsOpen = (await cookies()).get(ALARM_STRIP_COOKIE)?.value !== "0";
 
   const href = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams();
@@ -116,40 +117,15 @@ export default async function Talepler({ searchParams }: { searchParams: SP }) {
           </ToggleGroup>
         </div>
 
-        <form className="flex flex-wrap items-center gap-2" role="search">
-          {channel && <input type="hidden" name="kaynak" value={channel} />}
-          {view === "tablo" && <input type="hidden" name="gorunum" value="tablo" />}
-          <div className="relative w-full sm:w-64">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input name="q" defaultValue={sp.q} placeholder="İsim, telefon, e-posta…" className="h-8 pl-8" aria-label="Ara" />
-          </div>
-          <FilterSelect size="sm" name="urun" label="Sigorta türü" defaultValue={sp.urun} allLabel="Tüm ürünler" options={PRODUCTS.map((p) => ({ value: p.code, label: p.label }))} />
-          <FilterSelect
-            size="sm"
-            name="sorumlu"
-            label="Atanan"
-            defaultValue={sp.sorumlu}
-            allLabel="Herkes"
-            options={[{ value: "none", label: "Atanmamış" }, ...team.map((u) => ({ value: u.id, label: u.name }))]}
-          />
-          <FilterSelect size="sm" name="form" label="Form" defaultValue={sp.form} allLabel="Tüm formlar" className="max-w-56" options={names.forms.map((f) => ({ value: f, label: formLabel(f) ?? f }))} />
-          {channel !== "website" && (
-            <FilterSelect size="sm" name="kampanya" label="Kampanya" defaultValue={sp.kampanya} allLabel="Tüm kampanyalar" className="max-w-56" options={names.campaigns.map((c) => ({ value: c, label: c }))} />
-          )}
-          <Button type="submit" variant="outline" size="sm">
-            <ListFilterIcon data-icon="inline-start" />
-            Filtrele
-          </Button>
-          {filtered && (
-            <Button variant="ghost" size="sm" asChild>
-              <Link href={href({ q: null, urun: null, sorumlu: null, form: null, kampanya: null, lead: null })}>
-                <XIcon data-icon="inline-start" />
-                Temizle
-              </Link>
-            </Button>
-          )}
-        </form>
+        <LeadFilters
+          products={PRODUCTS.map((p) => ({ value: p.code, label: p.label }))}
+          owners={[{ value: "none", label: "Atanmamış" }, ...team.map((u) => ({ value: u.id, label: u.name }))]}
+          forms={names.forms.map((f) => ({ value: f, label: formLabel(f) ?? f }))}
+          campaigns={channel === "website" ? null : names.campaigns.map((c) => ({ value: c, label: c }))}
+        />
       </div>
+
+      <AlarmStrip alarms={alarms} team={team} defaultOpen={alarmsOpen} />
 
       {view === "tablo" ? <LeadTable rows={rows} team={team} selected={sp.lead} /> : <Kanban rows={rows} team={team} />}
 

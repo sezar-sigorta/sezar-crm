@@ -303,3 +303,6 @@ export const MOVED_TO_NEW = { movedToNew: "1" };
 export function inPartialColumn(r: { stage: string; answers: Record<string, string> | null; sourceDetail: Record<string, string> | null }) {
   return r.stage === "new" && isPartial(r.answers) && !r.sourceDetail?.movedToNew;
 }
+
+/** "0" when the user folded the alarm strip of the Lead Merkezi. */
+export const ALARM_STRIP_COOKIE = "alarm_strip";

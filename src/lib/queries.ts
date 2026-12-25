@@ -159,6 +159,36 @@ export async function pipeline(f: PipelineFilters = {}) {
     .limit(500);
 }
 
+export type OpenAlarm = Awaited<ReturnType<typeof openAlarms>>[number];
+
+/**
+ * Every open alarm, soonest first, for the strip above the Lead Merkezi board.
+ * Alarms set on the person (not on a request) open that person's latest request.
+ */
+export async function openAlarms() {
+  const db = await getDb();
+  return db
+    .select({
+      id: reminders.id,
+      title: reminders.title,
+      dueAt: reminders.dueAt,
+      kind: reminders.kind,
+      contactId: reminders.contactId,
+      fullName: contacts.fullName,
+      requestId: requests.id,
+      assignedTo: requests.assignedTo,
+    })
+    .from(reminders)
+    .innerJoin(contacts, eq(contacts.id, reminders.contactId))
+    .leftJoin(
+      requests,
+      sql`${requests.id} = coalesce(${reminders.requestId}, (select r.id from requests r where r.contact_id = ${reminders.contactId} order by r.created_at desc limit 1))`,
+    )
+    .where(isNull(reminders.doneAt))
+    .orderBy(asc(reminders.dueAt))
+    .limit(200);
+}
+
 function searchContacts(q: string) {
   const term = `%${q.trim()}%`;
   const digits = q.replace(/\D/g, "").replace(/^90/, "").replace(/^0/, "");
