@@ -119,6 +119,7 @@ export const LOST_REASONS = [
   "Uygun teklif çıkmadı",
   "TC paylaşmak istemedi",
   "Yanlış / sahte başvuru",
+  "Sadece bilgi almak istemiş",
   LOST_OTHER,
 ];
 
