@@ -5,6 +5,7 @@ import { StatCard as Stat, StatGrid } from "@/components/stat-card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { adLabel, channelOf, formLabel, isAd, sourceLabel } from "@/lib/constants";
 import { fmtDate } from "@/lib/format";
+import { adStatsKey, groupAdStats, metaAdStats } from "@/lib/meta-ads";
 import { type ReportGroup, campaignReport } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,17 @@ export default async function Raporlar({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const group = (GROUPS.find((g) => g.v === sp.grup)?.v ?? "form") as ReportGroup;
   const period = PERIODS.find((p) => p.v === sp.donem)?.v ?? "30";
-  const rows = await campaignReport(group, period === "all" ? null : Number(period));
+  const days = period === "all" ? null : Number(period);
+  const [rows, meta] = await Promise.all([campaignReport(group, days), group === "form" ? null : metaAdStats(days)]);
+  // Spend and clicks per ad / campaign from Meta. What is left after matching had no leads: added as its own row.
+  const stats = meta?.ok && group !== "form" ? groupAdStats(meta.ads, group) : new Map<string, never>();
+  const spendTotal = meta?.ok ? meta.ads.reduce((a, r) => a + r.spend, 0) : null;
+  const takeStats = (campaign: string | null, ad: string | null) => {
+    const k = adStatsKey(campaign, ad);
+    const s = stats.get(k) ?? null;
+    stats.delete(k);
+    return s;
+  };
   const col = GROUPS.find((g) => g.v === group)!.col;
   const qs = (o: Record<string, string>) => `?${new URLSearchParams({ grup: group, donem: period, ...o })}`;
 
@@ -56,7 +67,26 @@ export default async function Raporlar({ searchParams }: { searchParams: Promise
     waiting: r.waiting,
     lost: r.lost,
     topLostReason: r.topLostReason,
+    ...adNumbers(r.key ? (group === "ad" ? takeStats(r.parent, r.key) : takeStats(r.key, null)) : null),
   }));
+  for (const [k, s] of stats) {
+    view.push({
+      id: `meta-only|${k}`,
+      name: group === "ad" ? s.ad : s.campaign,
+      missing: "",
+      href: null,
+      meta: group === "ad" && s.campaign !== s.ad ? `Meta reklamı · ${s.campaign} · CRM'de talep yok` : "Meta reklamı · CRM'de talep yok",
+      products: [],
+      total: 0,
+      reached: 0,
+      won: 0,
+      avgFirstResponseMin: null,
+      waiting: 0,
+      lost: 0,
+      topLostReason: null,
+      ...adNumbers(s),
+    });
+  }
 
   return (
     <>
@@ -79,10 +109,12 @@ export default async function Raporlar({ searchParams }: { searchParams: Promise
         />
       </StatGrid>
 
-      <ReportsView rows={view} col={col} minSample={MIN_SAMPLE} />
+      <ReportsView rows={view} col={col} minSample={MIN_SAMPLE} spendTotal={spendTotal} />
+      {meta && !meta.ok && <p className="text-sm text-brand">Meta harcama ve tıklama rakamları alınamadı: {meta.error}</p>}
       <p className="text-xs text-muted-foreground">
         {MIN_SAMPLE}&apos;ten az talebi olan satırların oranı soluk gösterilir, çünkü az veriyle oran yanıltıcı olabilir. Bekleyen: henüz aranmamış.
         {group === "ad" && " Instagram profil linki bir reklam değildir: profildeki bağlantıya tıklayanlardır; profile bir reklamdan gelmiş de olabilirler."}
+        {meta?.ok && " Harcama, tıklama ve site açılışı Meta'dan gelir, 15 dakikada bir yenilenir. Instagram profiline yönlendiren reklamların talepleri Instagram profil linki satırında sayılır."}
       </p>
     </>
   );
@@ -102,6 +134,10 @@ function LinkTabs({ label, value, items }: { label: string; value: string; items
       </TabsList>
     </Tabs>
   );
+}
+
+function adNumbers(s: { spend: number; clicks: number; visits: number } | null) {
+  return { spend: s?.spend ?? null, clicks: s?.clicks ?? null, visits: s?.visits ?? null };
 }
 
 function pct(a: number, b: number) {

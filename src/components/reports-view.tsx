@@ -15,7 +15,8 @@ export type ReportRow = {
   id: string;
   name: string | null;
   missing: string;
-  href: string;
+  /** null: a Meta ad without leads, nothing to open. */
+  href: string | null;
   meta: string;
   products: string[];
   total: number;
@@ -25,6 +26,10 @@ export type ReportRow = {
   waiting: number;
   lost: number;
   topLostReason: string | null;
+  /** From Meta, only for its ads. TL. */
+  spend: number | null;
+  clicks: number | null;
+  visits: number | null;
 };
 
 const h = createColumnHelper<Feats, ReportRow>();
@@ -35,15 +40,20 @@ const chartConfig = {
   won: { label: "Satış", color: "var(--chart-1)" },
 } satisfies ChartConfig;
 
+const fmtInt = (n: number) => n.toLocaleString("tr-TR");
+const fmtTl = (n: number) => `${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₺`;
+const dash = <span className="text-muted-foreground">—</span>;
+
 function fmtMinutes(m: number) {
   if (m < 60) return `${Math.round(m)} dk`;
   if (m < 1440) return `${(m / 60).toFixed(1)} sa`;
   return `${(m / 1440).toFixed(1)} gün`;
 }
 
-export function ReportsView({ rows, col, minSample }: { rows: ReportRow[]; col: string; minSample: number }) {
+export function ReportsView({ rows, col, minSample, spendTotal }: { rows: ReportRow[]; col: string; minSample: number; spendTotal: number | null }) {
   const maxRate = Math.max(0.0001, ...rows.map((r) => (r.total ? r.won / r.total : 0)));
-  const top = [...rows]
+  const top = rows
+    .filter((r) => r.total > 0)
     .sort((a, b) => b.total - a.total)
     .slice(0, 8)
     .map((r) => ({ name: r.name ?? r.missing, total: r.total, reached: r.reached, won: r.won }));
@@ -55,9 +65,13 @@ export function ReportsView({ rows, col, minSample }: { rows: ReportRow[]; col: 
       header: ({ column }) => <SortHeader column={column} label={col} />,
       cell: ({ row: { original: r } }) => (
         <div className="min-w-60 whitespace-normal">
-          <Link href={r.href} className="font-medium hover:underline">
-            {r.name ?? <span className="text-muted-foreground">{r.missing}</span>}
-          </Link>
+          {r.href ? (
+            <Link href={r.href} className="font-medium hover:underline">
+              {r.name ?? <span className="text-muted-foreground">{r.missing}</span>}
+            </Link>
+          ) : (
+            <span className="font-medium">{r.name}</span>
+          )}
           <div className="text-xs text-muted-foreground">{r.meta}</div>
         </div>
       ),
@@ -77,6 +91,30 @@ export function ReportsView({ rows, col, minSample }: { rows: ReportRow[]; col: 
       ),
     }),
     h.accessor("total", { header: ({ column }) => <SortHeader column={column} label="Talep" />, cell: ({ getValue }) => <span className="font-medium tabular-nums">{getValue()}</span> }),
+    ...(spendTotal == null
+      ? []
+      : [
+          h.accessor((r) => r.spend ?? -1, {
+            id: "spend",
+            header: ({ column }) => <SortHeader column={column} label="Harcama" />,
+            cell: ({ row: { original: r } }) => (r.spend == null ? dash : <span className="tabular-nums">{fmtTl(r.spend)}</span>),
+          }),
+          h.accessor((r) => r.clicks ?? -1, {
+            id: "clicks",
+            header: ({ column }) => <SortHeader column={column} label="Tıklama" />,
+            cell: ({ row: { original: r } }) => (r.clicks == null ? dash : <span className="tabular-nums">{fmtInt(r.clicks)}</span>),
+          }),
+          h.accessor((r) => r.visits ?? -1, {
+            id: "visits",
+            header: ({ column }) => <SortHeader column={column} label="Site açılışı" />,
+            cell: ({ row: { original: r } }) => (r.visits ? <span className="tabular-nums">{fmtInt(r.visits)}</span> : dash),
+          }),
+          h.accessor((r) => (r.spend != null && r.total ? r.spend / r.total : Number.MAX_SAFE_INTEGER), {
+            id: "cpl",
+            header: ({ column }) => <SortHeader column={column} label="Talep başına" />,
+            cell: ({ row: { original: r } }) => (r.spend != null && r.total ? <span className="tabular-nums">{fmtTl(r.spend / r.total)}</span> : dash),
+          }),
+        ]),
     h.accessor("reached", { header: ({ column }) => <SortHeader column={column} label="Ulaşılan" />, cell: ({ getValue }) => <span className="tabular-nums">{getValue()}</span> }),
     h.accessor("won", { header: ({ column }) => <SortHeader column={column} label="Satış" />, cell: ({ getValue }) => <span className="tabular-nums">{getValue()}</span> }),
     h.accessor((r) => (r.total ? r.won / r.total : 0), {
@@ -146,11 +184,11 @@ export function ReportsView({ rows, col, minSample }: { rows: ReportRow[]; col: 
         data={rows}
         columns={columns}
         getRowId={(r) => r.id}
-        labels={{ products: "Ürün", total: "Talep", reached: "Ulaşılan", won: "Satış", rate: "Dönüşüm", response: "Ort. ilk dönüş", waiting: "Bekleyen", lost: "Red nedeni" }}
+        labels={{ products: "Ürün", total: "Talep", spend: "Harcama", clicks: "Tıklama", visits: "Site açılışı", cpl: "Talep başına", reached: "Ulaşılan", won: "Satış", rate: "Dönüşüm", response: "Ort. ilk dönüş", waiting: "Bekleyen", lost: "Red nedeni" }}
         initialSorting={[{ id: "total", desc: true }]}
         empty="Bu dönemde talep yok."
-        minWidth={1040}
-        toolbar={<span className="text-sm text-muted-foreground">{rows.length} satır · tıklayınca o satırdaki talepler açılır</span>}
+        minWidth={spendTotal == null ? 1040 : 1400}
+        toolbar={<span className="text-sm text-muted-foreground">{rows.length} satır · tıklayınca o satırdaki talepler açılır{spendTotal != null && ` · Meta harcaması ${fmtTl(spendTotal)}`}</span>}
       />
     </>
   );
