@@ -4,6 +4,7 @@ import { createColumnHelper } from "@tanstack/react-table";
 import Link from "next/link";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { ProductChip } from "@/components/chips";
+import { Badge } from "@/components/ui/badge";
 import { DataTable, type Feats, SortHeader } from "@/components/data-table";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { type ChartConfig, ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
@@ -30,7 +31,17 @@ export type ReportRow = {
   spend: number | null;
   clicks: number | null;
   visits: number | null;
+  /** Ads: campaign, Instagram accounts (without @), post, running now (null: not known to Meta). */
+  campaign?: string | null;
+  instagram?: string[];
+  post?: string | null;
+  active?: boolean | null;
+  /** Funnels: times the form was opened (counted on the website) and leads that stopped half-way. */
+  opens?: number | null;
+  partial?: number;
 };
+
+export type ReportKind = "ad" | "other" | "funnel";
 
 const h = createColumnHelper<Feats, ReportRow>();
 
@@ -50,14 +61,31 @@ function fmtMinutes(m: number) {
   return `${(m / 1440).toFixed(1)} gün`;
 }
 
-export function ReportsView({ rows, col, minSample, spendTotal }: { rows: ReportRow[]; col: string; minSample: number; spendTotal: number | null }) {
+export function ReportsView({
+  rows,
+  col,
+  kind,
+  minSample,
+  spend = false,
+  chartTitle,
+  empty = "Bu dönemde talep yok.",
+}: {
+  rows: ReportRow[];
+  col: string;
+  kind: ReportKind;
+  minSample: number;
+  /** Show Meta's numbers (ads only). */
+  spend?: boolean;
+  /** No title, no chart. */
+  chartTitle?: string;
+  empty?: string;
+}) {
   const maxRate = Math.max(0.0001, ...rows.map((r) => (r.total ? r.won / r.total : 0)));
   const top = rows
     .filter((r) => r.total > 0)
     .sort((a, b) => b.total - a.total)
     .slice(0, 8)
     .map((r) => ({ name: r.name ?? r.missing, total: r.total, reached: r.reached, won: r.won }));
-  const lc = col.toLocaleLowerCase("tr");
 
   const columns = h.columns([
     h.accessor((r) => (r.name ?? r.missing).toLocaleLowerCase("tr"), {
@@ -72,11 +100,50 @@ export function ReportsView({ rows, col, minSample, spendTotal }: { rows: Report
           ) : (
             <span className="font-medium">{r.name}</span>
           )}
+          {r.active != null && (
+            <Badge variant="outline" className={cn("ml-2 h-5 px-1.5 text-[10px]", r.active ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "text-muted-foreground")}>
+              {r.active ? "Yayında" : "Yayında değil"}
+            </Badge>
+          )}
           <div className="text-xs text-muted-foreground">{r.meta}</div>
         </div>
       ),
       enableHiding: false,
     }),
+    ...(kind === "ad"
+      ? [
+          h.accessor((r) => (r.campaign ?? "").toLocaleLowerCase("tr"), {
+            id: "campaign",
+            header: ({ column }) => <SortHeader column={column} label="Kampanya" />,
+            cell: ({ row: { original: r } }) => <div className="max-w-56 min-w-40 text-xs whitespace-normal">{r.campaign || dash}</div>,
+          }),
+          h.accessor((r) => (r.instagram ?? []).join(","), {
+            id: "instagram",
+            header: ({ column }) => <SortHeader column={column} label="Instagram hesabı" />,
+            cell: ({ row: { original: r } }) =>
+              r.instagram?.length ? (
+                <div className="text-xs">
+                  {r.instagram.map((u) =>
+                    u.startsWith("hesap ") ? (
+                      <div key={u}>{u}</div>
+                    ) : (
+                      <a key={u} href={`https://www.instagram.com/${u}/`} target="_blank" rel="noopener noreferrer" className="block font-medium hover:underline">
+                        @{u}
+                      </a>
+                    ),
+                  )}
+                  {r.post && (
+                    <a href={r.post} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:underline">
+                      Gönderiyi aç
+                    </a>
+                  )}
+                </div>
+              ) : (
+                dash
+              ),
+          }),
+        ]
+      : []),
     h.accessor((r) => r.products.join(","), {
       id: "products",
       header: "Ürün",
@@ -90,8 +157,26 @@ export function ReportsView({ rows, col, minSample, spendTotal }: { rows: Report
         </div>
       ),
     }),
+    ...(kind === "funnel"
+      ? [
+          h.accessor((r) => r.opens ?? -1, {
+            id: "opens",
+            header: ({ column }) => <SortHeader column={column} label="Form açıldı" />,
+            cell: ({ row: { original: r } }) => (r.opens == null ? dash : <span className="tabular-nums">{fmtInt(r.opens)}</span>),
+          }),
+        ]
+      : []),
     h.accessor("total", { header: ({ column }) => <SortHeader column={column} label="Talep" />, cell: ({ getValue }) => <span className="font-medium tabular-nums">{getValue()}</span> }),
-    ...(spendTotal == null
+    ...(kind === "funnel"
+      ? [
+          h.accessor((r) => r.partial ?? 0, {
+            id: "partial",
+            header: ({ column }) => <SortHeader column={column} label="Yarım kalan" />,
+            cell: ({ getValue }) => <span className={cn("tabular-nums", !getValue() && "text-muted-foreground")}>{getValue() || "—"}</span>,
+          }),
+        ]
+      : []),
+    ...(!spend
       ? []
       : [
           h.accessor((r) => r.spend ?? -1, {
@@ -158,10 +243,10 @@ export function ReportsView({ rows, col, minSample, spendTotal }: { rows: Report
 
   return (
     <>
-      {top.length > 0 && (
+      {chartTitle && top.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>{col === "Reklam" ? "En çok lead getiren kaynaklar" : `En çok lead getiren ${top.length} ${lc}`}</CardTitle>
+            <CardTitle>{chartTitle}</CardTitle>
             <CardDescription>Talep, ulaşılan ve kazanılan sayıları</CardDescription>
           </CardHeader>
           <CardContent className="px-2 sm:px-6">
@@ -184,11 +269,11 @@ export function ReportsView({ rows, col, minSample, spendTotal }: { rows: Report
         data={rows}
         columns={columns}
         getRowId={(r) => r.id}
-        labels={{ products: "Ürün", total: "Talep", spend: "Harcama", clicks: "Tıklama", visits: "Site açılışı", cpl: "Talep başına", reached: "Ulaşılan", won: "Satış", rate: "Dönüşüm", response: "Ort. ilk dönüş", waiting: "Bekleyen", lost: "Red nedeni" }}
-        initialSorting={[{ id: "total", desc: true }]}
-        empty="Bu dönemde talep yok."
-        minWidth={spendTotal == null ? 1040 : 1400}
-        toolbar={<span className="text-sm text-muted-foreground">{rows.length} satır · tıklayınca o satırdaki talepler açılır{spendTotal != null && ` · Meta harcaması ${fmtTl(spendTotal)}`}</span>}
+        labels={{ campaign: "Kampanya", instagram: "Instagram hesabı", opens: "Form açıldı", partial: "Yarım kalan", products: "Ürün", total: "Talep", spend: "Harcama", clicks: "Tıklama", visits: "Site açılışı", cpl: "Talep başına", reached: "Ulaşılan", won: "Satış", rate: "Dönüşüm", response: "Ort. ilk dönüş", waiting: "Bekleyen", lost: "Red nedeni" }}
+        initialSorting={[{ id: spend ? "spend" : "total", desc: true }]}
+        empty={empty}
+        minWidth={kind === "ad" ? (spend ? 1680 : 1300) : 1040}
+        toolbar={<span className="text-sm text-muted-foreground">{rows.length} satır · tıklayınca o satırdaki talepler açılır</span>}
       />
     </>
   );

@@ -13,7 +13,8 @@ const TITLES: Record<string, string> = {
   talepler: "Lead Merkezi",
   leadler: "Leadler",
   musteriler: "Müşteriler",
-  raporlar: "Raporlar",
+  reklamlar: "Reklamlar",
+  funnel: "Funnel'lar",
   "form-hunisi": "Form Bitirmeyenler",
   entegrasyonlar: "Entegrasyonlar",
 };

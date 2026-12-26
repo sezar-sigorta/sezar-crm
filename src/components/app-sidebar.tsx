@@ -10,6 +10,7 @@ import {
   FunnelIcon,
   LayoutDashboardIcon,
   LogOutIcon,
+  MegaphoneIcon,
   PlugIcon,
   SquareKanbanIcon,
   UserRoundCheckIcon,
@@ -48,7 +49,8 @@ const WORK = [
   { href: "/musteriler", label: "Müşteriler", icon: UserRoundCheckIcon },
 ];
 const INSIGHT = [
-  { href: "/raporlar", label: "Raporlar", icon: ChartColumnIcon },
+  { href: "/reklamlar", label: "Reklamlar", icon: MegaphoneIcon },
+  { href: "/funnel", label: "Funnel'lar", icon: ChartColumnIcon },
   { href: "/form-hunisi", label: "Form Bitirmeyenler", icon: FunnelIcon },
   { href: "/entegrasyonlar", label: "Entegrasyonlar", icon: PlugIcon },
 ];

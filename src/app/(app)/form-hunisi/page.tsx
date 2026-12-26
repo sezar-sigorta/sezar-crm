@@ -25,11 +25,12 @@ import { SITE_PRODUCTS } from "@/lib/website";
 
 export const dynamic = "force-dynamic";
 
-const FORM_ORDER = ["urun", "saglik_lp", "teklif", "arama"];
+const FORM_ORDER = ["urun", "evcil_lp", "saglik_lp", "teklif", "arama"];
 const FORM_SUB: Record<string, string> = {
   urun: "Sigorta sayfalarındaki ve ana sayfadaki “Teklif al” formu",
   teklif: "“Hangisine ihtiyacım var?” soruları",
   arama: "Üst menüdeki “Biz sizi arayalım” paneli",
+  evcil_lp: "Evcil hayvan reklam sayfası (sezarsigorta.com/teklif/evcil-hayvan/)",
   saglik_lp: "Meta / TikTok reklamlarının açtığı sağlık sayfası (sezarsigorta.com/teklif/saglik/)",
 };
 
@@ -246,6 +247,7 @@ const BUTTON_PATH: Record<string, string> = { g_blog: "/blog/", g_sss: "/sss/", 
 
 /** Where on the website the form in this row is opened from (undefined when unknown). */
 function siteUrl(r: FunnelRow): string | undefined {
+  if (r.form === "evcil_lp") return `${SITE}/teklif/evcil-hayvan/`;
   if (r.form === "saglik_lp") return `${SITE}/teklif/saglik/`;
   if (r.form !== "urun" || !r.policy) return undefined;
   if (POLICY_SLUG[r.policy]) return `${SITE}/sigortalar/${POLICY_SLUG[r.policy]}-sigortasi/`;

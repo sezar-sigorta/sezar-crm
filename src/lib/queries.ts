@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
-import { OPEN_STAGES, UNTAGGED_META, channelOf } from "./constants";
+import { OPEN_STAGES, PARTIAL_NOTE, UNTAGGED_META, channelOf } from "./constants";
 import { todayYmd } from "./format";
 
 const { contacts, requests, activities, users, inbox, policies, reminders, documents } = schema;
@@ -147,7 +147,7 @@ export async function pipeline(f: PipelineFilters = {}) {
   else if (f.source) where.push(eq(requests.source, f.source));
   if (f.assignee === "none") where.push(sql`${requests.assignedTo} is null`);
   else if (f.assignee) where.push(eq(requests.assignedTo, f.assignee));
-  if (f.form) where.push(sql`${requests.sourceDetail}->>'form' = ${f.form}`);
+  if (f.form) where.push(sql`${formKey} = ${f.form}`);
   if (f.campaign) where.push(sql`${requests.sourceDetail}->>'campaign' = ${f.campaign}`);
   if (f.ad) where.push(sql`${adKey} = ${f.ad}`);
   if (f.q) where.push(searchContacts(f.q));
@@ -331,21 +331,24 @@ export async function recentInbox() {
 
 /* ------------------------------------------------------------------ reports */
 
-export type ReportGroup = "form" | "campaign" | "ad";
+export type ReportGroup = "form" | "ad";
 
 // The key is inlined (not a bind parameter) so SELECT and GROUP BY are the same expression for Postgres.
 const detail = (k: "form" | "campaign" | "ad") => sql<string | null>`${requests.sourceDetail}->>${sql.raw(`'${k}'`)}`;
 // The ad, or one shared key for site leads that came from Meta's apps without an ad name in the link.
 const adKey = sql<string | null>`coalesce(${detail("ad")}, case when ${requests.source} = 'website' and ${requests.sourceDetail}->>'click' like 'Meta%' then ${sql.raw(`'${UNTAGGED_META}'`)} end)`;
 
+// The form (funnel). Half-finished sends of a form carry " (yarım)" in the name and count with it; early versions saved codes.
+const formKey = sql<string | null>`case ${detail("form")} when 'arama' then 'Sizi arayalım' when 'teklif' then 'Teklif sihirbazı' else replace(${detail("form")}, ' (yarım)', '') end`;
+
 /**
- * Lead performance per form, campaign or ad: how many came in, how many were reached, won, lost,
+ * Lead performance per form or ad: how many came in, how many were reached, won, lost,
  * the conversion rate, first-response time and the most common lost reason.
  * Requests without that detail (e.g. entered by hand) are grouped by source.
  */
 export async function campaignReport(group: ReportGroup, days: number | null) {
   const db = await getDb();
-  const key = group === "form" ? detail("form") : group === "campaign" ? detail("campaign") : adKey;
+  const key = group === "form" ? formKey : adKey;
   const parent = group === "ad" ? detail("campaign") : sql<string | null>`null`;
   const where = days ? gte(requests.createdAt, new Date(Date.now() - days * 864e5)) : undefined;
   const rows = await db
@@ -362,6 +365,7 @@ export async function campaignReport(group: ReportGroup, days: number | null) {
       avgFirstResponseMin: sql<number | null>`avg(extract(epoch from (${requests.firstContactedAt} - ${requests.createdAt})) / 60)`.mapWith((v) =>
         v == null ? null : Number(v),
       ),
+      partial: sql<number>`count(*) filter (where ${requests.answers}->>'Durum' like ${sql.raw(`'${PARTIAL_NOTE}%'`)})`.mapWith(Number),
       topLostReason: sql<string | null>`mode() within group (order by case when ${requests.lostReason} like 'Diğer:%' then 'Diğer' else ${requests.lostReason} end) filter (where ${requests.stage} = 'lost')`,
       products: sql<string[]>`array_agg(distinct ${requests.product})`,
       first: sql<Date>`min(${requests.createdAt})`.mapWith((v) => new Date(v)),
@@ -380,9 +384,9 @@ export async function formCampaignAdNames() {
   const db = await getDb();
   const [forms, campaigns, ads] = await Promise.all([
     db
-      .selectDistinct({ v: sql<string>`${requests.sourceDetail}->>'form'` })
+      .selectDistinct({ v: sql<string>`${formKey}` })
       .from(requests)
-      .where(sql`${requests.sourceDetail}->>'form' is not null`),
+      .where(sql`${formKey} is not null`),
     db
       .selectDistinct({ v: sql<string>`${requests.sourceDetail}->>'campaign'` })
       .from(requests)
