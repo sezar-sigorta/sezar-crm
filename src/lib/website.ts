@@ -39,7 +39,8 @@ export function siteSourceDetail(d: Payload, page: string, form: string): Record
   put("utm_medium", src.utm_medium);
   put("referrer", src.ref);
   put("landing", src.land);
-  if (str(src.fbclid)) out.click = "Meta reklamı (fbclid)";
+  // Meta adds fbclid to every link opened from its apps, ads or not, so this only says "from Facebook / Instagram".
+  if (str(src.fbclid)) out.click = "Meta bağlantısı (fbclid)";
   else if (str(src.gclid)) out.click = "Google reklamı (gclid)";
   return out;
 }

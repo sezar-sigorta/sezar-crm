@@ -9,7 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { FIRST_RESPONSE_SLA_MIN, STAGES, formLabel, productLabel } from "@/lib/constants";
+import { FIRST_RESPONSE_SLA_MIN, STAGES, adLabel, formLabel, productLabel } from "@/lib/constants";
 import { ago, fmtDateTime, initials, minutesSince } from "@/lib/format";
 import { formatPhone } from "@/lib/phone";
 import type { RequestRow } from "@/lib/queries";
@@ -137,7 +137,7 @@ export function LeadTable({ rows, team, selected }: { rows: RequestRow[]; team: 
                   <TableCell className="px-3 py-2.5">
                     <SourceChip code={r.source} detail={r.sourceDetail} />
                   </TableCell>
-                  <TableCell className="max-w-56 px-3 py-2.5" title={[d.campaign, d.adset, d.ad].filter(Boolean).join(" › ") || origin || undefined}>
+                  <TableCell className="max-w-56 px-3 py-2.5" title={[d.campaign, d.adset, adLabel(d.ad)].filter(Boolean).join(" › ") || origin || undefined}>
                     <div className={cn("truncate", r.source === "meta" ? "font-medium" : "text-muted-foreground")}>{origin ?? "—"}</div>
                     {originSub && <div className="truncate text-xs text-muted-foreground">{originSub}</div>}
                   </TableCell>

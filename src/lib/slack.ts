@@ -1,7 +1,7 @@
 import "server-only";
 
 import { after } from "next/server";
-import { isPartial, productLabel, sourceLabel } from "./constants";
+import { adLabel, isPartial, productLabel, sourceLabel } from "./constants";
 import { fmtYmd } from "./format";
 import type { IncomingLead, IngestResult } from "./ingest";
 import type { OnlinePolicyResult } from "./online-policy";
@@ -157,7 +157,7 @@ export function notifyLeadSoon(items: { lead: IncomingLead; result: IngestResult
         ["Form", d.form],
         ["Kampanya", d.campaign],
         ["Reklam seti", d.adset],
-        ["Reklam", d.ad],
+        ["Reklam", adLabel(d.ad)],
         ["Sayfa", d.page],
         ["Kampanya mesajı izni", lead.marketingConsent ? "Var" : "Yok"],
       ],

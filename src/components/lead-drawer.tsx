@@ -7,7 +7,7 @@ import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { addReminder, assignRequest, deleteLead, logActivity, moveStage, setContactTags, setReminderDone, setRequestProduct, updateQuote } from "@/app/(app)/actions";
 import type { Contact, Request } from "@/db/schema";
-import { PRODUCTS, STAGES, formLabel, productLabel, platformLabel, sourceLabel } from "@/lib/constants";
+import { PRODUCTS, STAGES, adLabel, formLabel, productLabel, platformLabel, sourceLabel } from "@/lib/constants";
 import { fmtDate, fmtDateTime, toLocalInput } from "@/lib/format";
 import { formatPhone, whatsappLink } from "@/lib/phone";
 import { Badge } from "@/components/ui/badge";
@@ -64,7 +64,7 @@ export function LeadDrawer({ detail, team, closeHref }: { detail: Detail; team: 
     ["Kanal", r.source === "meta" ? `Meta reklamı${d.platform ? ` · ${platformLabel(d.platform)}` : ""}` : sourceLabel(r.source)],
     ["Kampanya", d.campaign],
     ["Reklam seti", d.adset],
-    ["Reklam", d.ad],
+    ["Reklam", adLabel(d.ad) ?? undefined],
     ["Form", formLabel(d.form) ?? undefined],
     ["Sayfa", d.page],
   ];

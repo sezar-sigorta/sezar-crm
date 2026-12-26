@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
-import { OPEN_STAGES, channelOf } from "./constants";
+import { OPEN_STAGES, UNTAGGED_META, channelOf } from "./constants";
 import { todayYmd } from "./format";
 
 const { contacts, requests, activities, users, inbox, policies, reminders, documents } = schema;
@@ -133,7 +133,7 @@ export async function dashboard() {
   return { waiting, alarms, renewals, today: today?.n ?? 0, week: week?.n ?? 0, bySource, byStage, recent, now };
 }
 
-export type PipelineFilters = { q?: string; product?: string; source?: string; assignee?: string; form?: string; campaign?: string };
+export type PipelineFilters = { q?: string; product?: string; source?: string; assignee?: string; form?: string; campaign?: string; ad?: string };
 
 export async function pipeline(f: PipelineFilters = {}) {
   const db = await getDb();
@@ -149,6 +149,7 @@ export async function pipeline(f: PipelineFilters = {}) {
   else if (f.assignee) where.push(eq(requests.assignedTo, f.assignee));
   if (f.form) where.push(sql`${requests.sourceDetail}->>'form' = ${f.form}`);
   if (f.campaign) where.push(sql`${requests.sourceDetail}->>'campaign' = ${f.campaign}`);
+  if (f.ad) where.push(sql`${adKey} = ${f.ad}`);
   if (f.q) where.push(searchContacts(f.q));
   return db
     .select(requestWithContact)
@@ -334,6 +335,8 @@ export type ReportGroup = "form" | "campaign" | "ad";
 
 // The key is inlined (not a bind parameter) so SELECT and GROUP BY are the same expression for Postgres.
 const detail = (k: "form" | "campaign" | "ad") => sql<string | null>`${requests.sourceDetail}->>${sql.raw(`'${k}'`)}`;
+// The ad, or one shared key for site leads that came from Meta's apps without an ad name in the link.
+const adKey = sql<string | null>`coalesce(${detail("ad")}, case when ${requests.source} = 'website' and ${requests.sourceDetail}->>'click' like 'Meta%' then ${sql.raw(`'${UNTAGGED_META}'`)} end)`;
 
 /**
  * Lead performance per form, campaign or ad: how many came in, how many were reached, won, lost,
@@ -342,7 +345,7 @@ const detail = (k: "form" | "campaign" | "ad") => sql<string | null>`${requests.
  */
 export async function campaignReport(group: ReportGroup, days: number | null) {
   const db = await getDb();
-  const key = group === "form" ? detail("form") : group === "campaign" ? detail("campaign") : detail("ad");
+  const key = group === "form" ? detail("form") : group === "campaign" ? detail("campaign") : adKey;
   const parent = group === "ad" ? detail("campaign") : sql<string | null>`null`;
   const where = days ? gte(requests.createdAt, new Date(Date.now() - days * 864e5)) : undefined;
   const rows = await db
@@ -372,10 +375,10 @@ export async function campaignReport(group: ReportGroup, days: number | null) {
   return rows;
 }
 
-/** Distinct form and campaign names, for the Talepler filters. */
-export async function formAndCampaignNames() {
+/** Distinct form, campaign and ad names, for the Talepler filters. */
+export async function formCampaignAdNames() {
   const db = await getDb();
-  const [forms, campaigns] = await Promise.all([
+  const [forms, campaigns, ads] = await Promise.all([
     db
       .selectDistinct({ v: sql<string>`${requests.sourceDetail}->>'form'` })
       .from(requests)
@@ -384,9 +387,13 @@ export async function formAndCampaignNames() {
       .selectDistinct({ v: sql<string>`${requests.sourceDetail}->>'campaign'` })
       .from(requests)
       .where(sql`${requests.sourceDetail}->>'campaign' is not null`),
+    db
+      .selectDistinct({ v: sql<string>`${adKey}` })
+      .from(requests)
+      .where(sql`${adKey} is not null`),
   ]);
   const sort = (a: { v: string }[]) => a.map((x) => x.v).sort((x, y) => x.localeCompare(y, "tr"));
-  return { forms: sort(forms), campaigns: sort(campaigns) };
+  return { forms: sort(forms), campaigns: sort(campaigns), ads: sort(ads) };
 }
 
 /** One request with its person, for the Lead Merkezi side panel. */

@@ -123,7 +123,7 @@ export function ReportsView({ rows, col, minSample }: { rows: ReportRow[]; col: 
       {top.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>En çok lead getiren {top.length} {lc}</CardTitle>
+            <CardTitle>{col === "Reklam" ? "En çok lead getiren kaynaklar" : `En çok lead getiren ${top.length} ${lc}`}</CardTitle>
             <CardDescription>Talep, ulaşılan ve kazanılan sayıları</CardDescription>
           </CardHeader>
           <CardContent className="px-2 sm:px-6">
@@ -150,7 +150,7 @@ export function ReportsView({ rows, col, minSample }: { rows: ReportRow[]; col: 
         initialSorting={[{ id: "total", desc: true }]}
         empty="Bu dönemde talep yok."
         minWidth={1040}
-        toolbar={<span className="text-sm text-muted-foreground">{rows.length} satır · tıklayınca o {lc}dan gelen talepler açılır</span>}
+        toolbar={<span className="text-sm text-muted-foreground">{rows.length} satır · tıklayınca o satırdaki talepler açılır</span>}
       />
     </>
   );

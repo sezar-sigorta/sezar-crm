@@ -1,6 +1,6 @@
 import { and, arrayContains, eq, gte, inArray, or } from "drizzle-orm";
 import { getDb, schema } from "@/db";
-import { OPEN_STAGES, PARTIAL_NOTE, type ProductCode, type SourceCode, productLabel, sourceLabel } from "./constants";
+import { OPEN_STAGES, PARTIAL_NOTE, type ProductCode, type SourceCode, adLabel, productLabel, sourceLabel } from "./constants";
 import { metaLeadIdOf, queueMetaStageEvents } from "./meta-crm";
 import { normalizePhone } from "./phone";
 
@@ -196,7 +196,7 @@ function describeForm(lead: IncomingLead) {
   const parts = [`${productLabel(lead.product)} talebi`, `kaynak: ${sourceLabel(lead.source)}`];
   const d = lead.sourceDetail ?? {};
   if (d.campaign) parts.push(`kampanya: ${d.campaign}`);
-  if (d.ad) parts.push(`reklam: ${d.ad}`);
+  if (d.ad) parts.push(`reklam: ${adLabel(d.ad)}`);
   if (d.page) parts.push(`sayfa: ${d.page}`);
   return parts.join(" · ");
 }

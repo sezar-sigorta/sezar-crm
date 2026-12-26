@@ -3,7 +3,7 @@ import { PageHeader } from "@/components/chips";
 import { type ReportRow, ReportsView } from "@/components/reports-view";
 import { StatCard as Stat, StatGrid } from "@/components/stat-card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { channelOf, formLabel, sourceLabel } from "@/lib/constants";
+import { adLabel, channelOf, formLabel, isAd, sourceLabel } from "@/lib/constants";
 import { fmtDate } from "@/lib/format";
 import { type ReportGroup, campaignReport } from "@/lib/queries";
 
@@ -31,17 +31,21 @@ export default async function Raporlar({ searchParams }: { searchParams: Promise
   const col = GROUPS.find((g) => g.v === group)!.col;
   const qs = (o: Record<string, string>) => `?${new URLSearchParams({ grup: group, donem: period, ...o })}`;
 
+  const label = group === "ad" ? adLabel : formLabel;
+  // In the ad report some rows are a source (profile link, no ad name): shown, but never counted as an ad.
+  const named = rows.filter((r) => (group === "ad" ? isAd(r.key) : r.key));
+  const fromAds = named.reduce((a, r) => a + r.total, 0);
   const total = rows.reduce((a, r) => a + r.total, 0);
   const won = rows.reduce((a, r) => a + r.won, 0);
   const reached = rows.reduce((a, r) => a + r.reached, 0);
-  const tracked = rows.filter((r) => r.key && r.total >= MIN_SAMPLE);
+  const tracked = named.filter((r) => r.total >= MIN_SAMPLE);
   const best = tracked.length ? tracked.reduce((a, r) => (r.won / r.total > a.won / a.total ? r : a)) : null;
   const view: ReportRow[] = rows.map((r) => ({
     id: `${r.source}|${r.parent}|${r.key}`,
-    name: formLabel(r.key),
+    name: label(r.key),
     missing: r.source === "meta" || r.source === "website" ? `(${col.toLocaleLowerCase("tr")} bilgisi yok)` : "Elle eklenenler",
     href: r.key
-      ? `/talepler?${new URLSearchParams(group === "form" ? { form: r.key } : { kampanya: group === "ad" ? (r.parent ?? "") : r.key })}`
+      ? `/talepler?${new URLSearchParams(group === "form" ? { form: r.key } : group === "ad" ? { reklam: r.key, ...(r.parent ? { kampanya: r.parent } : {}) } : { kampanya: r.key })}`
       : `/talepler?${new URLSearchParams({ kaynak: channelOf(r.source) })}`,
     meta: `${sourceLabel(r.source)}${r.parent ? ` · ${r.parent}` : ""} · ${fmtDate(r.first)}${r.first.toDateString() !== r.last.toDateString() ? ` – ${fmtDate(r.last)}` : ""}`,
     products: r.products,
@@ -64,13 +68,13 @@ export default async function Raporlar({ searchParams }: { searchParams: Promise
       </div>
 
       <StatGrid>
-        <Stat label="Toplam talep" value={String(total)} foot={`${rows.length} ${col.toLocaleLowerCase("tr")}`} sub="Seçili dönemde gelen" />
+        <Stat label="Toplam talep" value={String(total)} foot={group === "ad" ? `${fromAds} talep adı belli ${named.length} reklamdan` : `${named.length} ${col.toLocaleLowerCase("tr")}`} sub="Seçili dönemde gelen" />
         <Stat label="Ulaşılan" value={pct(reached, total)} foot={`${reached} talep`} sub="İlk dönüşü yapılanlar" />
         <Stat label="Satış" value={pct(won, total)} foot={`${won} talep`} sub="Poliçeye dönenler" />
         <Stat
           label={`En iyi dönüşen ${col.toLocaleLowerCase("tr")}`}
           value={best ? pct(best.won, best.total) : "—"}
-          foot={best ? (formLabel(best.key) ?? "—") : "Yeterli veri yok"}
+          foot={best ? (label(best.key) ?? "—") : "Yeterli veri yok"}
           sub={`En az ${MIN_SAMPLE} talebi olanlar arasında`}
         />
       </StatGrid>
@@ -78,6 +82,7 @@ export default async function Raporlar({ searchParams }: { searchParams: Promise
       <ReportsView rows={view} col={col} minSample={MIN_SAMPLE} />
       <p className="text-xs text-muted-foreground">
         {MIN_SAMPLE}&apos;ten az talebi olan satırların oranı soluk gösterilir, çünkü az veriyle oran yanıltıcı olabilir. Bekleyen: henüz aranmamış.
+        {group === "ad" && " Instagram profil linki bir reklam değildir: profildeki bağlantıya tıklayanlardır; profile bir reklamdan gelmiş de olabilirler."}
       </p>
     </>
   );

@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Request } from "@/db/schema";
-import { PRODUCTS, STAGES, platformLabel, sourceLabel } from "@/lib/constants";
+import { PRODUCTS, STAGES, adLabel, platformLabel, sourceLabel } from "@/lib/constants";
 import { fmtDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { UnreachableBadge } from "./chips";
@@ -33,6 +33,14 @@ const DETAIL_LABELS: Record<string, string> = {
   landing: "Giriş sayfası",
 };
 
+function detailValue(k: string, v: string) {
+  if (k === "platform") return platformLabel(v) ?? v;
+  if (k === "ad") return adLabel(v) ?? v;
+  // Older leads say "Meta reklamı", but fbclid is on ordinary Instagram links too.
+  if (k === "click") return v.replace("Meta reklamı", "Meta bağlantısı");
+  return v;
+}
+
 /** Radix Select can't hold "", so "Atanmamış" uses this value in the UI and "" towards the server. */
 const NOBODY = "none";
 
@@ -47,7 +55,7 @@ export function RequestCard({ r, team, defaultOpen = false }: { r: Request; team
   const said = new Set(answers.map(([, v]) => String(v)));
   const detail = Object.entries(r.sourceDetail ?? {})
     .filter(([k, v]) => DETAIL_LABELS[k] && !said.has(String(v)))
-    .map(([k, v]) => [DETAIL_LABELS[k], k === "platform" ? (platformLabel(v) ?? v) : v] as [string, string]);
+    .map(([k, v]) => [DETAIL_LABELS[k], detailValue(k, v)] as [string, string]);
   const [open, setOpen] = useState(defaultOpen);
 
   function changeStage(to: string, reason?: string, amount?: string) {

@@ -169,6 +169,23 @@ export function formLabel(form: string | null | undefined) {
   return form ?? null;
 }
 
+/** What Instagram itself puts in utm_content when someone taps the link in our bio: not an ad. */
+export const BIO_LINK = "link_in_bio";
+/** Report / filter key of site leads that came from Facebook or Instagram (fbclid) through a link without an ad name. */
+export const UNTAGGED_META = "meta-etiketsiz";
+
+/** Ad name as people should read it. */
+export function adLabel(ad: string | null | undefined) {
+  if (ad === BIO_LINK) return "Instagram profil linki";
+  if (ad === UNTAGGED_META) return "Instagram / Facebook (reklam adı yok)";
+  return ad ?? null;
+}
+
+/** False for the rows of the ad report that are a source, not an ad. */
+export function isAd(ad: string | null | undefined) {
+  return !!ad && ad !== BIO_LINK && ad !== UNTAGGED_META;
+}
+
 /** Meta's lead "platform" codes (stored raw by older imports) → readable names. */
 const META_PLATFORMS: Record<string, string> = {
   fb: "Facebook",

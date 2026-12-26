@@ -11,14 +11,14 @@ import { cn } from "@/lib/utils";
 /** Radix Select can't hold "", so "Tümü" uses this value in the UI; it never reaches the URL. */
 const ALL = "all";
 const SEARCH_DELAY_MS = 350;
-const KEYS = ["urun", "sorumlu", "form", "kampanya"] as const;
+const KEYS = ["urun", "sorumlu", "form", "kampanya", "reklam"] as const;
 
 type Key = (typeof KEYS)[number];
 type Values = Record<Key, string>;
 type Option = { value: string; label: string };
 
 /** Lead Merkezi filters. They live in the URL and apply on their own: selects at once, the search box shortly after typing stops. */
-export function LeadFilters({ products, owners, forms, campaigns }: { products: Option[]; owners: Option[]; forms: Option[]; campaigns: Option[] | null }) {
+export function LeadFilters({ products, owners, forms, campaigns, ads }: { products: Option[]; owners: Option[]; forms: Option[]; campaigns: Option[] | null; ads: Option[] }) {
   const router = useRouter();
   const sp = useSearchParams();
   const [pending, start] = useTransition();
@@ -31,6 +31,7 @@ export function LeadFilters({ products, owners, forms, campaigns }: { products: 
     sorumlu: fromUrl("sorumlu"),
     form: fromUrl("form"),
     kampanya: campaigns ? fromUrl("kampanya") : "",
+    reklam: fromUrl("reklam"),
   });
   const urlQ = fromUrl("q");
   const [q, setQ] = useState(urlQ);
@@ -116,6 +117,7 @@ export function LeadFilters({ products, owners, forms, campaigns }: { products: 
       {select("sorumlu", "Atanan", "Herkes", owners)}
       {select("form", "Form", "Tüm formlar", forms, "max-w-56")}
       {campaigns && select("kampanya", "Kampanya", "Tüm kampanyalar", campaigns, "max-w-56")}
+      {(ads.length > 0 || values.reklam) && select("reklam", "Reklam", "Tüm reklamlar", ads, "max-w-56")}
       {(q || KEYS.some((k) => values[k])) && (
         <Button
           type="button"
@@ -123,7 +125,7 @@ export function LeadFilters({ products, owners, forms, campaigns }: { products: 
           size="sm"
           onClick={() => {
             setQ("");
-            apply({ urun: "", sorumlu: "", form: "", kampanya: "" }, "", "push");
+            apply({ urun: "", sorumlu: "", form: "", kampanya: "", reklam: "" }, "", "push");
           }}
         >
           <XIcon data-icon="inline-start" />

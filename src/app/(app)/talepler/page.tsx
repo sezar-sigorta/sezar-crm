@@ -12,8 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { ALARM_STRIP_COOKIE, FIRST_RESPONSE_SLA_MIN, LEAD_CHANNELS, PRODUCTS, channelOf, formLabel } from "@/lib/constants";
-import { formAndCampaignNames, leadDetail, listUsers, openAlarms, pipeline } from "@/lib/queries";
+import { ALARM_STRIP_COOKIE, FIRST_RESPONSE_SLA_MIN, LEAD_CHANNELS, PRODUCTS, adLabel, channelOf, formLabel } from "@/lib/constants";
+import { formCampaignAdNames, leadDetail, listUsers, openAlarms, pipeline } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -32,9 +32,9 @@ export default async function Talepler({ searchParams }: { searchParams: SP }) {
   const view = sp.gorunum === "tablo" ? "tablo" : "ardisik";
   // The source tab is applied in memory so every tab can show its count.
   const [all, team, names, alarms, detail] = await Promise.all([
-    pipeline({ q: sp.q, product: sp.urun, assignee: sp.sorumlu, form: sp.form, campaign: sp.kampanya }),
+    pipeline({ q: sp.q, product: sp.urun, assignee: sp.sorumlu, form: sp.form, campaign: sp.kampanya, ad: sp.reklam }),
     listUsers(),
-    formAndCampaignNames(),
+    formCampaignAdNames(),
     openAlarms(),
     sp.lead ? leadDetail(sp.lead) : null,
   ]);
@@ -122,6 +122,7 @@ export default async function Talepler({ searchParams }: { searchParams: SP }) {
           owners={[{ value: "none", label: "Atanmamış" }, ...team.map((u) => ({ value: u.id, label: u.name }))]}
           forms={names.forms.map((f) => ({ value: f, label: formLabel(f) ?? f }))}
           campaigns={channel === "website" ? null : names.campaigns.map((c) => ({ value: c, label: c }))}
+          ads={names.ads.map((a) => ({ value: a, label: adLabel(a) ?? a }))}
         />
       </div>
 
