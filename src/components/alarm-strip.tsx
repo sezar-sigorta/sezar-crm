@@ -1,6 +1,6 @@
 "use client";
 
-import { AlarmClockIcon, ChevronDownIcon, RepeatIcon } from "lucide-react";
+import { AlarmClockIcon, ChevronDownIcon, RepeatIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -9,7 +9,9 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ALARM_STRIP_COOKIE } from "@/lib/constants";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ALARM_STRIP_COOKIE, PRODUCTS } from "@/lib/constants";
 import { ago, fmtDateTime, initials, nearAlarmLabel } from "@/lib/format";
 import type { OpenAlarm } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -18,12 +20,34 @@ import { ownerColor } from "./owner";
 
 type Team = { id: string; name: string }[];
 
-/** All open alarms, soonest first, in a sideways-scrolling row above the board. The board's filters don't hide them. */
+const ALL = "all";
+const NOBODY = "none";
+
+/** All open alarms, soonest first, in a sideways-scrolling row above the board. The board's filters don't hide them; the strip has its own (person, policy type). */
 export function AlarmStrip({ alarms, team, defaultOpen }: { alarms: OpenAlarm[]; team: Team; defaultOpen: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   const [error, setError] = useState<string | null>(null);
+  // Not remembered between visits, so a forgotten filter can't hide an alarm.
+  const [owner, setOwner] = useState(ALL);
+  const [product, setProduct] = useState(ALL);
   const now = new Date();
-  const late = alarms.filter((a) => new Date(a.dueAt) < now).length;
+
+  const ownerOf = (a: OpenAlarm) => (team.some((u) => u.id === a.assignedTo) ? a.assignedTo! : NOBODY);
+  const productOf = (a: OpenAlarm) => a.product ?? "genel";
+  // Each filter's counts follow the other one.
+  const forProduct = alarms.filter((a) => product === ALL || productOf(a) === product);
+  const forOwner = alarms.filter((a) => owner === ALL || ownerOf(a) === owner);
+  const shown = forProduct.filter((a) => owner === ALL || ownerOf(a) === owner);
+  const filtered = owner !== ALL || product !== ALL;
+  const late = shown.filter((a) => new Date(a.dueAt) < now).length;
+  const ownerCount = (id: string) => forProduct.filter((a) => ownerOf(a) === id).length;
+  const owners = [
+    { id: ALL, name: "Herkes", n: forProduct.length },
+    ...team.map((u) => ({ id: u.id, name: u.name.split(" ")[0], n: ownerCount(u.id) })),
+    ...(owner === NOBODY || alarms.some((a) => ownerOf(a) === NOBODY) ? [{ id: NOBODY, name: "Atanmamış", n: ownerCount(NOBODY) }] : []),
+  ];
+  // Only types that have an alarm, plus the chosen one after its last alarm is done.
+  const products = PRODUCTS.filter((p) => p.code === product || alarms.some((a) => productOf(a) === p.code));
 
   function toggle() {
     document.cookie = `${ALARM_STRIP_COOKIE}=${open ? 0 : 1}; path=/; max-age=31536000; samesite=lax`;
@@ -43,7 +67,7 @@ export function AlarmStrip({ alarms, team, defaultOpen }: { alarms: OpenAlarm[];
           <AlarmClockIcon className="size-4 text-muted-foreground" aria-hidden="true" />
           Alarmlar
           <Badge variant="secondary" className="tabular-nums">
-            {alarms.length}
+            {filtered ? `${shown.length} / ${alarms.length}` : alarms.length}
           </Badge>
           {late > 0 && (
             <Badge variant="outline" className="border-brand/30 text-brand tabular-nums">
@@ -63,11 +87,63 @@ export function AlarmStrip({ alarms, team, defaultOpen }: { alarms: OpenAlarm[];
             {error}
           </p>
         )}
+        {alarms.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 px-4 pb-2.5">
+            <ToggleGroup
+              type="single"
+              value={owner}
+              // Pressing the chosen one again gives "": keep it chosen.
+              onValueChange={(v) => v && setOwner(v)}
+              variant="outline"
+              size="sm"
+              spacing={0}
+              aria-label="Atanan kişi"
+              className="max-w-full overflow-x-auto"
+            >
+              {owners.map((o) => (
+                <ToggleGroupItem key={o.id} value={o.id} className="h-8 gap-1.5 px-3 data-[state=on]:bg-muted data-[state=on]:text-foreground">
+                  {o.id !== ALL && o.id !== NOBODY && <span className={cn("size-2 rounded-full", ownerColor(team, o.id))} aria-hidden="true" />}
+                  {o.name}
+                  <span className="text-xs text-muted-foreground tabular-nums">{o.n}</span>
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <Select value={product} onValueChange={setProduct}>
+              <SelectTrigger size="sm" aria-label="Poliçe türü" className={cn("w-auto min-w-36", product !== ALL && "border-primary/50")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectItem value={ALL}>Tüm poliçe türleri</SelectItem>
+                {products.map((p) => (
+                  <SelectItem key={p.code} value={p.code}>
+                    {p.label} ({forOwner.filter((a) => productOf(a) === p.code).length})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {filtered && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setOwner(ALL);
+                  setProduct(ALL);
+                }}
+              >
+                <XIcon data-icon="inline-start" />
+                Temizle
+              </Button>
+            )}
+          </div>
+        )}
         {alarms.length === 0 ? (
           <p className="px-4 pb-3 text-xs text-muted-foreground">Kurulu alarm yok. Bir lead&apos;i açıp &quot;Bir hatırlatma planla&quot; ile kurabilirsiniz.</p>
+        ) : shown.length === 0 ? (
+          <p className="px-4 pb-3 text-xs text-muted-foreground">Bu filtrelerde alarm yok.</p>
         ) : (
           <ul className="flex gap-2 overflow-x-auto px-4 pb-3">
-            {alarms.map((a) => (
+            {shown.map((a) => (
               <AlarmCard key={a.id} a={a} team={team} now={now} onError={setError} />
             ))}
           </ul>

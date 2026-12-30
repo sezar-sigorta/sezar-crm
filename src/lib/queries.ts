@@ -182,6 +182,8 @@ export async function openAlarms() {
       fullName: contacts.fullName,
       requestId: requests.id,
       assignedTo: requests.assignedTo,
+      // Renewal alarms are about their policy, the others about the request.
+      product: sql<string | null>`coalesce(${policies.product}, ${requests.product})`,
     })
     .from(reminders)
     .innerJoin(contacts, eq(contacts.id, reminders.contactId))
@@ -189,6 +191,7 @@ export async function openAlarms() {
       requests,
       sql`${requests.id} = coalesce(${reminders.requestId}, (select r.id from requests r where r.contact_id = ${reminders.contactId} order by r.created_at desc limit 1))`,
     )
+    .leftJoin(policies, eq(policies.id, reminders.policyId))
     .where(isNull(reminders.doneAt))
     .orderBy(asc(reminders.dueAt))
     .limit(200);
