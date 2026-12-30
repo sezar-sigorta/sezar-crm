@@ -46,6 +46,10 @@ const requestWithContact = {
   preferredCallTime: contacts.preferredCallTime,
   lifecycle: contacts.lifecycle,
   nextAlarmAt: nextAlarm,
+  // True when deleting this request deletes the person too (same rule as deleteRequest in lib/delete-lead.ts).
+  onlyRecord: sql<boolean>`(${contacts.lifecycle} = 'lead'
+    and not exists (select 1 from requests o where o.contact_id = ${contacts.id} and o.id <> ${requests.id})
+    and not exists (select 1 from policies p where p.contact_id = ${contacts.id}))`,
 };
 export type RequestRow = Awaited<ReturnType<typeof pipeline>>[number];
 
@@ -227,7 +231,11 @@ export async function listLeads(opts: { q?: string; source?: string; stage?: str
       sources: sql<string[]>`array_agg(distinct ${requests.source})`.as("sources"),
       // Most advanced open stage, for a quick status column.
       stage: sql<string | null>`(array_agg(${requests.stage} order by array_position(array['quoted','contacted','new','lost','won'], ${requests.stage})))[1]`.as(
-        "stage",
+        "top_stage", // not "stage": requests is joined below and has that column too
+      ),
+      // The request that stage belongs to (the newest one when several share it).
+      requestId: sql<string | null>`(array_agg(${requests.id} order by array_position(array['quoted','contacted','new','lost','won'], ${requests.stage}), ${requests.createdAt} desc))[1]`.as(
+        "request_id",
       ),
       lastAt: sql<Date>`max(${requests.createdAt})`.as("last_at"),
     })
@@ -240,9 +248,29 @@ export async function listLeads(opts: { q?: string; source?: string; stage?: str
   if (opts.source) where.push(sql`${opts.source} = any(${rq.sources})`);
   if (opts.stage) where.push(eq(rq.stage, opts.stage));
   return db
-    .select({ ...contactBase, products: rq.products, sources: rq.sources, stage: rq.stage, lastAt: rq.lastAt })
+    .select({
+      ...contactBase,
+      products: rq.products,
+      sources: rq.sources,
+      stage: rq.stage,
+      lastAt: rq.lastAt,
+      // For the right-click menu.
+      request: {
+        id: requests.id,
+        product: requests.product,
+        stage: requests.stage,
+        answers: requests.answers,
+        sourceDetail: requests.sourceDetail,
+        assignedTo: requests.assignedTo,
+        firstCall: requests.firstCall,
+        interest: requests.interest,
+        nextStep: requests.nextStep,
+        quoteAmount: requests.quoteAmount,
+      },
+    })
     .from(contacts)
     .leftJoin(rq, eq(rq.contactId, contacts.id))
+    .leftJoin(requests, eq(requests.id, rq.requestId))
     .where(and(...where))
     .orderBy(sql`${rq.lastAt} desc nulls last`)
     .limit(500);

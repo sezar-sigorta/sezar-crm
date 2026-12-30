@@ -161,12 +161,13 @@ export async function deleteLead(requestId: string) {
   return res;
 }
 
-/** "Lead'i sil" in the profile menu: the whole profile. */
-export async function deleteContact(contactId: string) {
+/** "Lead'i sil" in the profile menu: the whole profile. `stay`: deleted from a list, so the list (and its filters) stays open. */
+export async function deleteContact(contactId: string, stay = false) {
   await requireUser();
   const res = await deletePerson(uuid.parse(contactId));
   if (!res.ok) return { error: res.error };
   refresh();
+  if (stay) return { ok: true };
   // Redirect from the server: the profile page this was pressed on no longer exists.
   redirect("/leadler");
 }

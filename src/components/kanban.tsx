@@ -16,6 +16,7 @@ import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useLeadHref } from "./lead-table";
 import { UnreachableBadge } from "./chips";
+import { LeadContextMenu, menuOf } from "./lead-context-menu";
 import { FirstCallTag } from "./first-call-tag";
 import { LeadTags } from "./lead-tags";
 import { LostDialog } from "./lost-dialog";
@@ -201,143 +202,145 @@ function LeadCard({
 
   return (
     <li>
-      <Card
-        size="sm"
-        draggable
-        onDragStart={(e) => {
-          e.dataTransfer.setData("text/plain", r.id);
-          e.dataTransfer.effectAllowed = "move";
-          onDrag(true);
-        }}
-        onDragEnd={() => onDrag(false)}
-        className="group relative cursor-grab gap-0 p-3 shadow-xs transition-shadow hover:shadow-md active:cursor-grabbing"
-      >
-        <div className="flex items-start gap-2.5">
-          <Avatar>
-            <AvatarFallback className="text-xs">{initials(r.fullName)}</AvatarFallback>
-          </Avatar>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <Link href={leadHref(r.id)} scroll={false} className="min-w-0 text-sm font-medium wrap-break-word after:absolute after:inset-0 hover:underline" title={r.fullName}>
-                {r.fullName}
-              </Link>
-              {r.lifecycle === "customer" && (
-                <Badge variant="secondary" className="h-4 shrink-0 px-1.5 text-[10px]">
-                  Müşteri
+      <LeadContextMenu {...menuOf(r)} team={team} openHref={leadHref(r.id)} onStage={(to) => onMove(r.id, to)}>
+        <Card
+          size="sm"
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.setData("text/plain", r.id);
+            e.dataTransfer.effectAllowed = "move";
+            onDrag(true);
+          }}
+          onDragEnd={() => onDrag(false)}
+          className="group relative cursor-grab data-[state=open]:ring-2 data-[state=open]:ring-ring/50 gap-0 p-3 shadow-xs transition-shadow hover:shadow-md active:cursor-grabbing"
+        >
+          <div className="flex items-start gap-2.5">
+            <Avatar>
+              <AvatarFallback className="text-xs">{initials(r.fullName)}</AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <Link href={leadHref(r.id)} scroll={false} className="min-w-0 text-sm font-medium wrap-break-word after:absolute after:inset-0 hover:underline" title={r.fullName}>
+                  {r.fullName}
+                </Link>
+                {r.lifecycle === "customer" && (
+                  <Badge variant="secondary" className="h-4 shrink-0 px-1.5 text-[10px]">
+                    Müşteri
+                  </Badge>
+                )}
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground" title={origin || undefined}>
+                <span className={cn(r.product === "genel" ? "font-medium text-brand" : "text-foreground")}>
+                  {r.product === "genel" ? "Ürün seçilmedi" : productLabel(r.product)}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="flex items-center gap-1.5">
+                  <span className={cn("size-1.5 shrink-0 rounded-full", SOURCE_DOT[r.source] ?? "bg-stone-400")} aria-hidden="true" />
+                  {source}
+                </span>
+              </div>
+              {ad && (
+                <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground" title={`Reklam: ${adPath}`}>
+                  <MegaphoneIcon className="size-3 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{ad}</span>
+                </div>
+              )}
+            </div>
+            {owner ? (
+              <Avatar size="sm" title={`Atanan: ${owner.name}`}>
+                <AvatarFallback className={cn("text-[10px] text-white", ownerColor(team, owner.id))}>{initials(owner.name)}</AvatarFallback>
+              </Avatar>
+            ) : (
+              <Avatar size="sm" title="Atanmamış" className="after:border-dashed">
+                <AvatarFallback className="bg-transparent text-[10px] text-muted-foreground">?</AvatarFallback>
+              </Avatar>
+            )}
+          </div>
+
+          <div className="mt-2 flex items-start gap-2 text-xs whitespace-nowrap">
+            <div className="flex min-h-6 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-muted-foreground" title={fmtDateTime(r.createdAt)}>
+                {ago(r.createdAt, now)}
+              </span>
+              {late && (
+                <Badge variant="outline" className="h-5 border-brand/30 px-1.5 text-brand">
+                  Gecikti
+                </Badge>
+              )}
+              {r.stage === "new" && <UnreachableBadge count={r.unreachableCount} firstCall={r.firstCall} />}
+              {r.stage === "quoted" && r.quoteAmount && (
+                <span className="text-muted-foreground tabular-nums" title="Teklif tutarı">
+                  {Number(r.quoteAmount).toLocaleString("tr-TR")} ₺
+                </span>
+              )}
+              {alarm && alarmText && (
+                <Badge
+                  variant="outline"
+                  title={`Hatırlatma: ${fmtDateTime(alarm)}`}
+                  className={cn("h-5 px-1.5", due ? "border-brand/30 text-brand" : "border-transparent px-0 font-normal text-muted-foreground")}
+                >
+                  <BellIcon aria-hidden="true" />
+                  {alarmText}
                 </Badge>
               )}
             </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground" title={origin || undefined}>
-              <span className={cn(r.product === "genel" ? "font-medium text-brand" : "text-foreground")}>
-                {r.product === "genel" ? "Ürün seçilmedi" : productLabel(r.product)}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="flex items-center gap-1.5">
-                <span className={cn("size-1.5 shrink-0 rounded-full", SOURCE_DOT[r.source] ?? "bg-stone-400")} aria-hidden="true" />
-                {source}
-              </span>
-            </div>
-            {ad && (
-              <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground" title={`Reklam: ${adPath}`}>
-                <MegaphoneIcon className="size-3 shrink-0" aria-hidden="true" />
-                <span className="truncate">{ad}</span>
-              </div>
-            )}
-          </div>
-          {owner ? (
-            <Avatar size="sm" title={`Atanan: ${owner.name}`}>
-              <AvatarFallback className={cn("text-[10px] text-white", ownerColor(team, owner.id))}>{initials(owner.name)}</AvatarFallback>
-            </Avatar>
-          ) : (
-            <Avatar size="sm" title="Atanmamış" className="after:border-dashed">
-              <AvatarFallback className="bg-transparent text-[10px] text-muted-foreground">?</AvatarFallback>
-            </Avatar>
-          )}
-        </div>
-
-        <div className="mt-2 flex items-start gap-2 text-xs whitespace-nowrap">
-          <div className="flex min-h-6 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-muted-foreground" title={fmtDateTime(r.createdAt)}>
-              {ago(r.createdAt, now)}
+            {/* Quick actions: on hover (always visible on touch screens). Above the card-wide link. */}
+            <span className="relative z-10 flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+              {/* The stage menu can't do this move: the lead is already "Yeni Lead" there. */}
+              {inPartialColumn(r) && (
+                <button
+                  type="button"
+                  onClick={() => onMove(r.id, "new")}
+                  title="Yeni Lead'e al"
+                  aria-label={`${r.fullName}: Yeni Lead'e al`}
+                  className="grid size-6 place-items-center rounded-md text-foreground hover:bg-muted"
+                >
+                  <ArrowRightIcon className="size-3.5" aria-hidden="true" />
+                </button>
+              )}
+              {r.stage === "new" && (
+                <button
+                  type="button"
+                  onClick={() => onUnreachable(r.id)}
+                  title="Aradım, açmadı (Ulaşılamadı)"
+                  aria-label={`${r.fullName}: aradım, açmadı`}
+                  className="grid size-6 place-items-center rounded-md text-rose-600 hover:bg-muted"
+                >
+                  <PhoneMissedIcon className="size-3.5" aria-hidden="true" />
+                </button>
+              )}
+              <a href={`tel:+90${r.phone}`} title={`Ara: ${formatPhone(r.phone)}`} aria-label={`${r.fullName} kişisini ara`} className="grid size-6 place-items-center rounded-md text-foreground hover:bg-muted">
+                <PhoneIcon className="size-3.5" aria-hidden="true" />
+              </a>
+              <a href={whatsappLink(r.phone)} target="_blank" rel="noreferrer" title="WhatsApp" aria-label={`${r.fullName} kişisine WhatsApp`} className="grid size-6 place-items-center rounded-md text-wa hover:bg-muted">
+                <MessageCircleIcon className="size-3.5" aria-hidden="true" />
+              </a>
             </span>
-            {late && (
-              <Badge variant="outline" className="h-5 border-brand/30 px-1.5 text-brand">
-                Gecikti
-              </Badge>
-            )}
-            {r.stage === "new" && <UnreachableBadge count={r.unreachableCount} firstCall={r.firstCall} />}
-            {r.stage === "quoted" && r.quoteAmount && (
-              <span className="text-muted-foreground tabular-nums" title="Teklif tutarı">
-                {Number(r.quoteAmount).toLocaleString("tr-TR")} ₺
-              </span>
-            )}
-            {alarm && alarmText && (
-              <Badge
-                variant="outline"
-                title={`Hatırlatma: ${fmtDateTime(alarm)}`}
-                className={cn("h-5 px-1.5", due ? "border-brand/30 text-brand" : "border-transparent px-0 font-normal text-muted-foreground")}
-              >
-                <BellIcon aria-hidden="true" />
-                {alarmText}
-              </Badge>
-            )}
           </div>
-          {/* Quick actions: on hover (always visible on touch screens). Above the card-wide link. */}
-          <span className="relative z-10 flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-            {/* The stage menu can't do this move: the lead is already "Yeni Lead" there. */}
-            {inPartialColumn(r) && (
-              <button
-                type="button"
-                onClick={() => onMove(r.id, "new")}
-                title="Yeni Lead'e al"
-                aria-label={`${r.fullName}: Yeni Lead'e al`}
-                className="grid size-6 place-items-center rounded-md text-foreground hover:bg-muted"
-              >
-                <ArrowRightIcon className="size-3.5" aria-hidden="true" />
-              </button>
-            )}
-            {r.stage === "new" && (
-              <button
-                type="button"
-                onClick={() => onUnreachable(r.id)}
-                title="Aradım, açmadı (Ulaşılamadı)"
-                aria-label={`${r.fullName}: aradım, açmadı`}
-                className="grid size-6 place-items-center rounded-md text-rose-600 hover:bg-muted"
-              >
-                <PhoneMissedIcon className="size-3.5" aria-hidden="true" />
-              </button>
-            )}
-            <a href={`tel:+90${r.phone}`} title={`Ara: ${formatPhone(r.phone)}`} aria-label={`${r.fullName} kişisini ara`} className="grid size-6 place-items-center rounded-md text-foreground hover:bg-muted">
-              <PhoneIcon className="size-3.5" aria-hidden="true" />
-            </a>
-            <a href={whatsappLink(r.phone)} target="_blank" rel="noreferrer" title="WhatsApp" aria-label={`${r.fullName} kişisine WhatsApp`} className="grid size-6 place-items-center rounded-md text-wa hover:bg-muted">
-              <MessageCircleIcon className="size-3.5" aria-hidden="true" />
-            </a>
-          </span>
-        </div>
 
-        {/* Above the card-wide link, so a click changes the tag instead of opening the lead. */}
-        <FirstCallTag r={r} className="relative z-10 mt-2 w-fit" />
-        <LeadTags r={r} className="relative z-10 mt-2" />
+          {/* Above the card-wide link, so a click changes the tag instead of opening the lead. */}
+          <FirstCallTag r={r} className="relative z-10 mt-2 w-fit" />
+          <LeadTags r={r} className="relative z-10 mt-2" />
 
-        {/* Keyboard / touch alternative to drag-and-drop */}
-        <Select value={r.stage} onValueChange={(v) => onMove(r.id, v)}>
-          <SelectTrigger
-            size="sm"
-            aria-label="Aşama"
-            className="relative z-10 mt-2 h-7 w-full text-xs md:sr-only md:focus:not-sr-only md:data-[state=open]:not-sr-only"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper">
-            {STAGES.map((o) => (
-              <SelectItem key={o.code} value={o.code}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Card>
+          {/* Keyboard / touch alternative to drag-and-drop */}
+          <Select value={r.stage} onValueChange={(v) => onMove(r.id, v)}>
+            <SelectTrigger
+              size="sm"
+              aria-label="Aşama"
+              className="relative z-10 mt-2 h-7 w-full text-xs md:sr-only md:focus:not-sr-only md:data-[state=open]:not-sr-only"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              {STAGES.map((o) => (
+                <SelectItem key={o.code} value={o.code}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Card>
+      </LeadContextMenu>
     </li>
   );
 }

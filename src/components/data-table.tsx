@@ -57,6 +57,7 @@ export function DataTable<T extends RowData>({
   empty = "Kayıt yok.",
   toolbar,
   minWidth,
+  wrapRow,
 }: {
   data: T[];
   columns: ColumnDef<Feats, T, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -70,6 +71,8 @@ export function DataTable<T extends RowData>({
   /** Left side of the toolbar (counts, filters…). */
   toolbar?: React.ReactNode;
   minWidth?: number;
+  /** Puts something around a row's <tr>, e.g. its right-click menu. */
+  wrapRow?: (row: T, tr: React.ReactElement) => React.ReactNode;
 }) {
   const [sorting, setSorting] = React.useState<SortingState>(initialSorting);
   const [columnVisibility, setColumnVisibility] = React.useState<ColumnVisibilityState>(() => Object.fromEntries(initialHidden.map((id) => [id, false])));
@@ -131,15 +134,18 @@ export function DataTable<T extends RowData>({
           </TableHeader>
           <TableBody>
             {table.getRowModel().rows.length ? (
-              table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id} className="first:pl-4 last:pr-4">
-                      <FlexRender cell={cell} />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
+              table.getRowModel().rows.map((row) => {
+                const tr = (
+                  <TableRow className="data-[state=open]:bg-muted">
+                    {row.getVisibleCells().map((cell) => (
+                      <TableCell key={cell.id} className="first:pl-4 last:pr-4">
+                        <FlexRender cell={cell} />
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                );
+                return <React.Fragment key={row.id}>{wrapRow ? wrapRow(row.original, tr) : tr}</React.Fragment>;
+              })
             ) : (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={table.getVisibleLeafColumns().length} className="h-24 text-center whitespace-normal text-muted-foreground">

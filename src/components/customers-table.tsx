@@ -4,6 +4,7 @@ import { createColumnHelper } from "@tanstack/react-table";
 import type { listCustomers } from "@/lib/queries";
 import { NameCell, ProductChip } from "@/components/chips";
 import { DataTable, type Feats, SortHeader } from "@/components/data-table";
+import { LeadContextMenu } from "@/components/lead-context-menu";
 import { RenewalBadge } from "@/components/renewal-badge";
 import { durationSince, fmtDateTime, fmtYmd } from "@/lib/format";
 import { formatPhone } from "@/lib/phone";
@@ -86,6 +87,7 @@ export function CustomersTable({ rows, now, empty, toolbar }: { rows: Customer[]
       empty={empty}
       toolbar={toolbar}
       minWidth={860}
+      wrapRow={(c, tr) => <LeadContextMenu person={{ id: c.id, name: c.fullName, phone: c.phone, customer: true }}>{tr}</LeadContextMenu>}
     />
   );
 }

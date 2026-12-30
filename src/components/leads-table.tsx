@@ -5,7 +5,8 @@ import type { listLeads } from "@/lib/queries";
 import { NameCell, ProductChip, StageChip } from "@/components/chips";
 import { ConvertButton } from "@/components/convert-button";
 import { DataTable, type Feats, SortHeader } from "@/components/data-table";
-import { sourceLabel } from "@/lib/constants";
+import { LeadContextMenu } from "@/components/lead-context-menu";
+import { inPartialColumn, sourceLabel } from "@/lib/constants";
 import { ago, fmtDateTime } from "@/lib/format";
 import { formatPhone } from "@/lib/phone";
 import { cn } from "@/lib/utils";
@@ -14,7 +15,7 @@ type Lead = Awaited<ReturnType<typeof listLeads>>[number];
 const h = createColumnHelper<Feats, Lead>();
 const ts = (d: Date | string | null | undefined) => (d ? new Date(d).getTime() : 0);
 
-export function LeadsTable({ rows, now, toolbar }: { rows: Lead[]; now: number; toolbar?: React.ReactNode }) {
+export function LeadsTable({ rows, team, now, toolbar }: { rows: Lead[]; team: { id: string; name: string }[]; now: number; toolbar?: React.ReactNode }) {
   const nowD = new Date(now);
   const columns = h.columns([
     h.accessor((c) => c.fullName.toLocaleLowerCase("tr"), {
@@ -96,6 +97,17 @@ export function LeadsTable({ rows, now, toolbar }: { rows: Lead[]; now: number; 
       empty="Lead bulunamadı."
       toolbar={toolbar}
       minWidth={900}
+      wrapRow={(c, tr) => (
+        // Stage, owner and product belong to the request whose stage the "Durum" column shows.
+        <LeadContextMenu
+          person={{ id: c.id, name: c.fullName, phone: c.phone, customer: false }}
+          request={c.request && { ...c.request, stage: inPartialColumn(c.request) ? null : c.request.stage }}
+          team={team}
+          deletes="person"
+        >
+          {tr}
+        </LeadContextMenu>
+      )}
     />
   );
 }

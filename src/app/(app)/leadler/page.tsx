@@ -6,13 +6,13 @@ import { FilterSelect } from "@/components/filter-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SOURCES, STAGES } from "@/lib/constants";
-import { listLeads } from "@/lib/queries";
+import { listLeads, listUsers } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function Leadler({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const rows = await listLeads({ q: sp.q, source: sp.kaynak, stage: sp.asama, kind: sp.tur });
+  const [rows, team] = await Promise.all([listLeads({ q: sp.q, source: sp.kaynak, stage: sp.asama, kind: sp.tur }), listUsers()]);
   const now = new Date();
   const filtered = !!(sp.q || sp.kaynak || sp.asama || sp.tur);
 
@@ -28,6 +28,7 @@ export default async function Leadler({ searchParams }: { searchParams: Promise<
 
       <LeadsTable
         rows={rows}
+        team={team}
         now={now.getTime()}
         toolbar={
           <form role="search" className="flex flex-wrap items-center gap-2">
