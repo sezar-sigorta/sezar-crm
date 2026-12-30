@@ -16,10 +16,11 @@ import { formatPhone, normalizePhone } from "./phone";
 // - Nothing is sent for work done by hand in the CRM (manual lead, "Yeniden dene", "Meta'dan çek").
 //
 // Env: SLACK_WEBHOOK_URL (secret: whoever has it can post to the channel). Empty = off.
+//      SLACK_MENTION_IDS (Slack member ids, comma separated): people tagged on every lead message. Empty = nobody.
 
 type Payload = Record<string, unknown>;
 type Line = [label: string, value: string | null | undefined];
-type Message = { title: string; lines: Line[]; answers?: Line[]; contactId?: string };
+type Message = { title: string; lines: Line[]; answers?: Line[]; contactId?: string; mention?: boolean };
 
 const FAILURES: Record<string, string> = {
   invalid_phone: "Telefon numarası geçersiz",
@@ -58,6 +59,12 @@ function phoneText(raw: string) {
   return p ? `<tel:+90${p}|${formatPhone(p)}>` : esc(raw);
 }
 
+/** "<@U…> <@U…>": Slack notifies these people. Anything that is not a member id is skipped, so a typo cannot tag a whole channel. */
+function mentions() {
+  const ids = (process.env.SLACK_MENTION_IDS ?? "").split(/[\s,]+/).filter((id) => /^[UW][A-Z0-9]{6,}$/.test(id));
+  return [...new Set(ids)].map((id) => `<@${id}>`).join(" ");
+}
+
 function toBody(m: Message) {
   const render = (lines: Line[]) =>
     lines.filter(([, v]) => v).map(([k, v]) => `*${esc(k)}:* ${k === "Telefon" ? phoneText(v!) : esc(v!)}`);
@@ -77,12 +84,14 @@ function toBody(m: Message) {
   }
   const text = (t: string) => ({ type: "section", text: { type: "mrkdwn", text: t } });
   const name = m.lines.find(([k]) => k === "Ad soyad")?.[1];
+  const tagged = m.mention ? mentions() : "";
   return {
     // Shown in the phone's push notification.
     text: esc([m.title, name].filter(Boolean).join(" · ")),
     unfurl_links: false,
     blocks: [
       { type: "header", text: { type: "plain_text", text: m.title.slice(0, 150), emoji: true } },
+      ...(tagged ? [text(tagged)] : []),
       ...sections.slice(0, 45).map(text),
       text(`<${crmUrl(m.contactId)}|CRM'de aç →>`),
     ],
@@ -143,6 +152,7 @@ export function notifyLeadSoon(items: { lead: IncomingLead; result: IngestResult
     const title = partial ? "🟡 Yarım kalan form" : again ? "🔁 Formu tamamladı ya da yeniden doldurdu" : "🟢 Yeni lead";
     return {
       title: `${title} · ${products}`,
+      mention: true,
       contactId: result.contactId,
       lines: [
         ["Ad soyad", lead.fullName],
@@ -207,5 +217,5 @@ export function notifyFailureSoon(channel: "website" | "meta", error: string, wh
 
 /** "Deneme mesajı gönder" on the Entegrasyonlar page. */
 export function sendSlackTest(by: string) {
-  return post({ title: "✅ Sezar CRM bağlantısı çalışıyor", lines: [["Deneyen", by], ["Not", "Yeni lead'ler bu kanala düşecek."]] });
+  return post({ title: "✅ Sezar CRM bağlantısı çalışıyor", mention: true, lines: [["Deneyen", by], ["Not", "Yeni lead'ler bu kanala düşecek."]] });
 }
